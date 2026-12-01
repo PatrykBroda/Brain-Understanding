@@ -505,20 +505,37 @@ router.post("/coach/chat", async (req, res) => {
         );
     }
 
-    const storedHistory = await db
-      .select()
-      .from(messagesTable)
-      .where(eq(messagesTable.conversationId, conversation.id))
-      .orderBy(asc(messagesTable.createdAt));
+    // Everything the prompt needs is independent of each other, so fetch it in one parallel
+    // batch instead of seven sequential round trips before the first token can be requested.
+    const promptNowEarly = req.frameNow ?? new Date();
+    const tzEarly = effectiveTimeZone(req, fighter.timezone);
+    const todayEarly = todayFor(req, fighter.timezone);
+    const dayCtxResult: Promise<{ ctx: Awaited<ReturnType<typeof loadCoachDayContext>> } | { err: unknown }> =
+      loadCoachDayContext(fighter, { now: promptNowEarly, tz: tzEarly, today: todayEarly }).then(
+        (ctx) => ({ ctx }),
+        (err: unknown) => ({ err }),
+      );
+    const [storedHistory, allAttachments, facts, calibrations, compBlock, dayCtxOutcome] = await Promise.all([
+      db
+        .select()
+        .from(messagesTable)
+        .where(eq(messagesTable.conversationId, conversation.id))
+        .orderBy(asc(messagesTable.createdAt)),
+      db.select().from(attachmentsTable).where(eq(attachmentsTable.conversationId, conversation.id)),
+      getActiveFacts(fighter.id),
+      db
+        .select()
+        .from(calibrationsTable)
+        .where(eq(calibrationsTable.fighterId, fighter.id))
+        .orderBy(desc(calibrationsTable.createdAt))
+        .limit(10),
+      buildCompBlock(fighter.id, promptNowEarly, tzEarly),
+      dayCtxResult,
+    ]);
     // A partial reply left by a dropped attempt at THIS send is replaced, not built on.
     const fullHistory = storedHistory.filter((m) => !stalePartialIds.includes(m.id));
     // Cap what earlier conversation rides along on every turn (newest always kept).
     const history = budgetEnabled() ? trimHistory(fullHistory) : fullHistory;
-
-    const allAttachments = await db
-      .select()
-      .from(attachmentsTable)
-      .where(eq(attachmentsTable.conversationId, conversation.id));
 
     const byMsg = new Map<number, Attachment[]>();
     for (const a of allAttachments) {
@@ -529,14 +546,6 @@ router.post("/coach/chat", async (req, res) => {
     }
 
     const lastUserMsgId = userMsg?.id ?? -1;
-
-    const facts = await getActiveFacts(fighter.id);
-    const calibrations = await db
-      .select()
-      .from(calibrationsTable)
-      .where(eq(calibrationsTable.fighterId, fighter.id))
-      .orderBy(desc(calibrationsTable.createdAt))
-      .limit(10);
 
     // Build retrieval context: profile signals + last 6 turns + the new user message,
     // with the new message weighted highest. selectRelevantNodes scores MODELS/MECHANISMS
@@ -591,7 +600,6 @@ router.post("/coach/chat", async (req, res) => {
     };
 
 
-    const compBlock = await buildCompBlock(fighter.id, req.frameNow ?? new Date(), effectiveTimeZone(req, fighter.timezone));
 
     const vocab = computeVocabulary(facts);
     if (vocab.tier === 0) bracketStripper = createBracketStripper();
@@ -608,23 +616,17 @@ router.post("/coach/chat", async (req, res) => {
     // here must never cost the athlete their reply, so it degrades to "no block".
     let todayBlock: string | null = null;
     let todayLine: string | undefined;
-    try {
-      const dayCtx = await loadCoachDayContext(fighter, {
-        now: req.frameNow ?? new Date(),
-        tz: effectiveTimeZone(req, fighter.timezone),
-        today: todayFor(req, fighter.timezone),
-      });
+    if ("ctx" in dayCtxOutcome) {
+      const dayCtx = dayCtxOutcome.ctx;
       todayBlock = buildTodayBlock(dayCtx);
       const ct = dayCtx.view.readiness.today;
       todayLine = `Today (athlete's local date): ${dayCtx.today}. Readiness check-in today: ${
         ct ? `sleep ${ct.checkin.sleep}, energy ${ct.checkin.energy}, soreness ${100 - ct.checkin.soreness}/100 sore, stress ${100 - ct.checkin.stress}/100 stressed` : "none logged"
       }.`;
-    } catch (err) {
-      req.log.error({ err }, "coach day context failed; falling back to the check-in alone");
+    } else {
+      req.log.error({ err: dayCtxOutcome.err }, "coach day context failed; falling back to the check-in alone");
       try {
-        const tz = effectiveTimeZone(req, fighter.timezone);
-        const now = req.frameNow ?? new Date();
-        todayBlock = await loadCheckinOnlyBlock(fighter.id, todayFor(req, fighter.timezone), tz, now);
+        todayBlock = await loadCheckinOnlyBlock(fighter.id, todayEarly, tzEarly, promptNowEarly);
       } catch (err2) {
         req.log.error({ err: err2 }, "coach check-in fallback failed; replying without it");
       }
@@ -991,5 +993,32 @@ router.post("/coach/warm", async (req, res) => {
       req.log.warn({ err, ms: Date.now() - t0 }, "coach cache warm-up failed");
     });
 });
+
+// Optional server-side keep-alive for the shared prompt cache. OFF unless COACH_CACHE_KEEPALIVE_MIN is
+// set to a number of minutes (use less than the cache TTL, e.g. 50 for the 1h TTL). A cold cache is
+// what makes the first reply after a quiet spell take 20s+; this pings it with a 1-token call that
+// carries only the static vault (no athlete data). It only runs while the cache has been used in
+// the last 12h, so it never spends overnight with no traffic. Cost: one cache read (~0.1x input
+// price of the static block) per interval.
+const KEEPALIVE_MIN = Number(process.env["COACH_CACHE_KEEPALIVE_MIN"]);
+if (Number.isFinite(KEEPALIVE_MIN) && KEEPALIVE_MIN >= 5) {
+  const timer = setInterval(() => {
+    if (Date.now() - lastStaticCacheTouchAt > 12 * 3_600_000) return;
+    client.messages
+      .create({
+        model: CLAUDE_COACH_MODEL,
+        max_tokens: 1,
+        system: [staticSystemBlock()],
+        messages: [{ role: "user", content: "." }],
+      })
+      .then(() => {
+        lastStaticCacheTouchAt = Date.now();
+      })
+      .catch(() => {
+        // best effort; the next real reply or warm-up will rebuild the cache
+      });
+  }, KEEPALIVE_MIN * 60_000);
+  timer.unref();
+}
 
 export default router;

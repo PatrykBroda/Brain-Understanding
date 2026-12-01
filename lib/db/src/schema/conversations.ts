@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, timestamp, index } from "drizzle-orm/pg-core";
 import { fightersTable } from "./fighters";
 
 export const conversationsTable = pgTable("conversations", {
@@ -9,7 +9,7 @@ export const conversationsTable = pgTable("conversations", {
   aiProvider: text("ai_provider").notNull().default("claude"),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   endedAt: timestamp("ended_at", { withTimezone: true }),
-});
+}, (t) => [index("conversations_fighter_idx").on(t.fighterId)]);
 
 export type Conversation = typeof conversationsTable.$inferSelect;
 export type AiProvider = "claude" | "openai";

@@ -88,7 +88,13 @@ export async function requireCurrentAiConsent(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  if (req.userId && (await hasAiConsentForUser(req.userId))) {
+  // requireAuth already read the consent columns with the user row for this same request; reuse
+  // them instead of a second identical query. Falls back to the DB when it did not run first.
+  const snap = req.aiConsentSnapshot;
+  const ok = snap
+    ? hasCurrentAiConsent(snap.version, snap.acceptedAt)
+    : Boolean(req.userId && (await hasAiConsentForUser(req.userId)));
+  if (ok) {
     next();
     return;
   }

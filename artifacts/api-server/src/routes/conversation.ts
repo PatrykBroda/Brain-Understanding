@@ -43,16 +43,14 @@ router.get("/conversation/active", async (req, res) => {
     return;
   }
   const conversation = await getOrCreateActiveConversation(fighter.id);
-  const messages = await db
-    .select()
-    .from(messagesTable)
-    .where(eq(messagesTable.conversationId, conversation.id))
-    .orderBy(asc(messagesTable.createdAt));
-
-  const allAtt = await db
-    .select()
-    .from(attachmentsTable)
-    .where(eq(attachmentsTable.conversationId, conversation.id));
+  const [messages, allAtt] = await Promise.all([
+    db
+      .select()
+      .from(messagesTable)
+      .where(eq(messagesTable.conversationId, conversation.id))
+      .orderBy(asc(messagesTable.createdAt)),
+    db.select().from(attachmentsTable).where(eq(attachmentsTable.conversationId, conversation.id)),
+  ]);
 
   const byMsg = new Map<number, Attachment[]>();
   for (const a of allAtt) {
