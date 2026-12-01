@@ -406,47 +406,46 @@ export function disclosureFor(args: {
 async function loadRaw(fighter: Fighter, today: string, tz: string, now: Date): Promise<DailyRaw> {
   const { start, end } = localDayBounds(today, tz);
 
-  const [checkinToday] = await db
-    .select()
-    .from(dailyCheckinsTable)
-    .where(and(eq(dailyCheckinsTable.fighterId, fighter.id), eq(dailyCheckinsTable.checkinDate, today)))
-    .limit(1);
-  const [latestCheckin] = await db
-    .select()
-    .from(dailyCheckinsTable)
-    .where(eq(dailyCheckinsTable.fighterId, fighter.id))
-    .orderBy(desc(dailyCheckinsTable.checkinDate))
-    .limit(1);
-
-  const msgs = await db
-    .select({ content: messagesTable.content })
-    .from(messagesTable)
-    .innerJoin(conversationsTable, eq(messagesTable.conversationId, conversationsTable.id))
-    .where(
-      and(
-        eq(conversationsTable.fighterId, fighter.id),
-        eq(messagesTable.role, "user"),
-        gte(messagesTable.createdAt, start),
-        lt(messagesTable.createdAt, end),
+  // Six independent reads: run them together (one round trip of latency, not six).
+  const [[checkinToday], [latestCheckin], msgs, [analysisRow], facts, comp] = await Promise.all([
+    db
+      .select()
+      .from(dailyCheckinsTable)
+      .where(and(eq(dailyCheckinsTable.fighterId, fighter.id), eq(dailyCheckinsTable.checkinDate, today)))
+      .limit(1),
+    db
+      .select()
+      .from(dailyCheckinsTable)
+      .where(eq(dailyCheckinsTable.fighterId, fighter.id))
+      .orderBy(desc(dailyCheckinsTable.checkinDate))
+      .limit(1),
+    db
+      .select({ content: messagesTable.content })
+      .from(messagesTable)
+      .innerJoin(conversationsTable, eq(messagesTable.conversationId, conversationsTable.id))
+      .where(
+        and(
+          eq(conversationsTable.fighterId, fighter.id),
+          eq(messagesTable.role, "user"),
+          gte(messagesTable.createdAt, start),
+          lt(messagesTable.createdAt, end),
+        ),
+      )
+      .orderBy(asc(messagesTable.createdAt))
+      .limit(60),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(videoAnalysesTable)
+      .where(
+        and(
+          eq(videoAnalysesTable.fighterId, fighter.id),
+          gte(videoAnalysesTable.createdAt, start),
+          lt(videoAnalysesTable.createdAt, end),
+        ),
       ),
-    )
-    .orderBy(asc(messagesTable.createdAt))
-    .limit(60);
-
-  const [analysisRow] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(videoAnalysesTable)
-    .where(
-      and(
-        eq(videoAnalysesTable.fighterId, fighter.id),
-        gte(videoAnalysesTable.createdAt, start),
-        lt(videoAnalysesTable.createdAt, end),
-      ),
-    );
-
-  const facts = await getActiveFacts(fighter.id, now < end ? now : end);
-
-  const comp = await getActiveCompetition(fighter.id, today);
+    getActiveFacts(fighter.id, now < end ? now : end),
+    getActiveCompetition(fighter.id, today),
+  ]);
   let camp: DailyRaw["camp"] = null;
   if (comp) {
     const p = pressureFor(comp, now, tz);
@@ -477,22 +476,23 @@ export async function getDailyView(
   opts: { today: string; tz: string; now?: Date },
 ): Promise<DailyView> {
   const now = opts.now ?? new Date();
-  const raw = await loadRaw(fighter, opts.today, opts.tz, now);
+  // The day's raw inputs and the two stored daily_context reads do not depend on each other.
+  const [raw, [stored], previousRows] = await Promise.all([
+    loadRaw(fighter, opts.today, opts.tz, now),
+    db
+      .select()
+      .from(dailyContextTable)
+      .where(and(eq(dailyContextTable.fighterId, fighter.id), eq(dailyContextTable.localDate, opts.today)))
+      .limit(1),
+    db
+      .select()
+      .from(dailyContextTable)
+      .where(and(eq(dailyContextTable.fighterId, fighter.id), lt(dailyContextTable.localDate, opts.today)))
+      .orderBy(desc(dailyContextTable.localDate))
+      .limit(8),
+  ]);
   const notesToday = notesTouchedBetween(raw.facts, raw.dayStart, raw.dayEnd);
   const fresh = freshInfoToday(raw, notesToday);
-
-  const [stored] = await db
-    .select()
-    .from(dailyContextTable)
-    .where(and(eq(dailyContextTable.fighterId, fighter.id), eq(dailyContextTable.localDate, opts.today)))
-    .limit(1);
-
-  const previousRows = await db
-    .select()
-    .from(dailyContextTable)
-    .where(and(eq(dailyContextTable.fighterId, fighter.id), lt(dailyContextTable.localDate, opts.today)))
-    .orderBy(desc(dailyContextTable.localDate))
-    .limit(8);
   const lastBefore = previousRows[0] ?? null;
 
   let state: DailyView["state"];

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { fightersTable } from "./fighters";
@@ -31,7 +31,7 @@ export const competitionsTable = pgTable("competitions", {
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
-});
+}, (t) => [index("competitions_fighter_status_idx").on(t.fighterId, t.status)]);
 
 export const insertCompetitionSchema = createInsertSchema(competitionsTable, {
   eventName: (s) => s.min(1),

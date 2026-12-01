@@ -10,6 +10,8 @@ declare global {
     interface Request {
       userId?: string;
       isJunior?: boolean;
+      /** AI-consent columns read by requireAuth in the same query as the user row (saves a round trip). */
+      aiConsentSnapshot?: { version: string | null; acceptedAt: Date | null };
     }
   }
 }
@@ -33,7 +35,10 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
       // account must not grant access — this is the global revocation check
       // since JWTs are otherwise not revocable.
       const [user] = await db
-        .select({ id: usersTable.id, passwordChangedAt: usersTable.passwordChangedAt, isJunior: usersTable.isJunior })
+        .select({ id: usersTable.id, passwordChangedAt: usersTable.passwordChangedAt, isJunior: usersTable.isJunior,
+          aiConsentVersion: usersTable.aiAnalysisConsentVersion,
+          aiConsentAt: usersTable.aiAnalysisConsentAt,
+        })
         .from(usersTable)
         .where(eq(usersTable.id, payload.userId))
         .limit(1);
@@ -50,6 +55,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
       }
       req.userId = payload.userId;
       req.isJunior = user.isJunior;
+      req.aiConsentSnapshot = { version: user.aiConsentVersion, acceptedAt: user.aiConsentAt };
       next();
     })
     .catch((err) => {
