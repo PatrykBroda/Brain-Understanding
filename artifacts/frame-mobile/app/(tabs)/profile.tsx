@@ -914,7 +914,6 @@ export default function ProfileScreen() {
 
           {/* ACCOUNT */}
           <View style={s.section}>
-            <AddRoleSection />
             <DailyReminderSettings />
             <WeeklyRecapSettings />
             <VoiceSettings />
@@ -988,6 +987,9 @@ export default function ProfileScreen() {
               <Feather name="external-link" size={13} color={ACCENT} />
             </Pressable>
             {email ? <Text style={s.emailText}>{email}</Text> : null}
+            <View style={s.roleSectionWrap}>
+              <AddRoleSection />
+            </View>
             <Pressable
               style={({ pressed }) => [
                 s.signOutBtn,
@@ -1307,6 +1309,12 @@ const s = StyleSheet.create({
   withdrawAiText: {
     ...label,
     color: TEXT_SECONDARY,
+  },
+  roleSectionWrap: {
+    marginTop: 20,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#2a2a2a",
   },
   signOutBtn: {
     flexDirection: "row",
