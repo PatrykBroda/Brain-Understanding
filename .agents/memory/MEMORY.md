@@ -29,3 +29,4 @@
 - [RevenueCat storefront price freshness](revenuecat-storefront-price-freshness.md) — TestFlight prices can lie; StoreKit storefront codes are alpha-3, and sandbox region may differ from Media & Purchases.
 - [pnpm workspace package installs](pnpm-workspace-package-installs.md) — generic Node package installer runs pnpm add at root without -w; use a workspace-targeted pnpm add for artifact deps.
 - [Expo dependency repair](expo-dependency-repair.md) — finish interrupted Expo package linking with a frozen pnpm install before debugging app code.
+- [Native upgrade preservation](native-feature-upgrade-preservation.md) — preserve voice, real purchases, and push; resolve unsupported preview workflows before changing SDK dependencies.
