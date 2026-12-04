@@ -10,14 +10,16 @@ import { db, usersTable, fightersTable, pushTokensTable, videoAnalysesTable, not
 import apiRouter from "../routes";
 import { signToken } from "../routes/auth";
 import { drizzlePushStore } from "../lib/pushStore";
-import { runPushJob, type PushSender } from "../lib/pushService";
+import { runPushJob, type PushSender, type PushStore } from "../lib/pushService";
 
 let server: Server;
 let base = "";
 const users: { id: string; token: string }[] = [];
-const T1 = "ExponentPushToken[aaaaaaaaaaaaaaaaaaaa1]";
-const T2 = "ExponentPushToken[bbbbbbbbbbbbbbbbbbbb2]";
-const T3 = "ExponentPushToken[cccccccccccccccccccc3]";
+// The full and API-only suites may run concurrently against the same test DB.
+// Each invocation must own its tokens; fixed fixtures let one run steal another's.
+const T1 = `ExponentPushToken[${crypto.randomUUID().replaceAll("-", "")}]`;
+const T2 = `ExponentPushToken[${crypto.randomUUID().replaceAll("-", "")}]`;
+const T3 = `ExponentPushToken[${crypto.randomUUID().replaceAll("-", "")}]`;
 
 async function mk(tag: string) {
   const id = crypto.randomUUID();
@@ -178,10 +180,35 @@ describe("drizzlePushStore + runPushJob", () => {
         return { invalidTokens: dead ? tokens.filter((t) => t === T3) : [], delivered: !dead };
       },
     };
-    const first = await runPushJob({ store: drizzlePushStore, sender, now });
+    // listUsers' real context mapping is covered above. Job runs must not scan
+    // every athlete or write notifications/claims for other tests or real users.
+    // Read this fixture's changing tokens/analyses from Postgres, while retaining
+    // the real store's inbox, deduplication and dead-token persistence methods.
+    const store: PushStore = {
+      ...drizzlePushStore,
+      async listUsers() {
+        const tokens = await db.select().from(pushTokensTable).where(eq(pushTokensTable.userId, a.id));
+        const analyses = await db
+          .select({ id: videoAnalysesTable.id, createdAt: videoAnalysesTable.createdAt })
+          .from(videoAnalysesTable)
+          .where(eq(videoAnalysesTable.fighterId, f!.id));
+        return [{
+          userId: a.id,
+          tokens: tokens.map((t) => t.token),
+          timeZone: "UTC",
+          enabled: true,
+          quietStartMin: 1260,
+          quietEndMin: 480,
+          lastCheckinDate: null,
+          analyses,
+          competitions: [],
+        }];
+      },
+    };
+    const first = await runPushJob({ store, sender, now });
     expect(sent).toContain("analysis_finished");
     expect(first.sent).toBeGreaterThanOrEqual(1);
-    const again = await runPushJob({ store: drizzlePushStore, sender, now });
+    const again = await runPushJob({ store, sender, now });
     expect(sent.filter((k) => k === "analysis_finished")).toHaveLength(1);
     expect(again.skippedDuplicate).toBeGreaterThanOrEqual(1);
     // A different event with every token dead purges the token.
@@ -197,7 +224,7 @@ describe("drizzlePushStore + runPushJob", () => {
       keyframes: [],
       createdAt: fresh,
     } as typeof videoAnalysesTable.$inferInsert);
-    await runPushJob({ store: drizzlePushStore, sender, now });
+    await runPushJob({ store, sender, now });
     expect(await db.select().from(pushTokensTable).where(eq(pushTokensTable.userId, a.id))).toHaveLength(0);
   });
 });

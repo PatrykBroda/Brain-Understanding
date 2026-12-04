@@ -23,6 +23,10 @@ Two smoke runners (or a smoke runner + the dev workflow) building the api-server
 
 **How to apply:** `build.mjs` + the `start` script honor `API_SERVER_DIST`; each smoke runner sets its own dir (`/tmp/{coach,mobile}-smoke-api-dist`). The synochi prebuild writes its generated file atomically (tmp + rename) for the same reason. Any new runner that boots the api-server must set its own `API_SERVER_DIST`.
 
+**External-output caveat:** A successful bundle outside the workspace does not prove it can boot. Node resolves external packages relative to the output, not the source working directory; dependency links may be necessary. Preserve this when changing isolated build locations.
+
+**Why:** A smoke build under `/tmp` compiled successfully but could not import an installed external mail dependency, so readiness timed out before any browser checks.
+
 ## Rule 2 — listen() must handle EADDRINUSE, not assume a callback error arg
 `app.listen(port, cb)`'s callback is a `listening` listener and receives NO error argument — so `app.listen(port, (err) => { if (err) … })` is dead code and `EADDRINUSE` surfaces as an unhandled `error` event that crashes the process.
 

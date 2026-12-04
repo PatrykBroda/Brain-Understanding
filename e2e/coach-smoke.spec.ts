@@ -37,6 +37,7 @@
  */
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
+import { FREE_ANALYSIS_LIMIT } from "../artifacts/api-server/src/lib/analysisAccess";
 import { Client } from "pg";
 import { TEST_MAIN_EMAIL, TEST_FRESH_EMAIL, TEST_PASSWORD } from "./global-setup";
 
@@ -317,7 +318,7 @@ test("onboarding page loads and POST /api/fighter uses camelCase fields", async 
 // ─────────────────────────────────────────────────────────────────────────────
 // Test 5: First analysis is free (one-time taster); the second one is FRAME+
 // ─────────────────────────────────────────────────────────────────────────────
-test("free tier: first POST /api/analysis passes the gate, second is 402", async ({
+test("free tier: analysis is blocked after the free allowance is spent", async ({
   page,
 }) => {
   await signInAs(page, TEST_FRESH_EMAIL);
@@ -379,18 +380,19 @@ test("free tier: first POST /api/analysis passes the gate, second is 402", async
       `First free analysis should pass the entitlement gate (expected 400 validation, not 402): ${JSON.stringify(first.body)}`,
     ).toBe(400);
 
-    // Seed one row — taster is spent.
+    // Spend the actual allowance, rather than assuming the old one-read limit.
     await db.query(
       `INSERT INTO video_analyses
-         (fighter_id, kind, nervous_system_load, summary, findings, metrics, keyframes)
-       VALUES ($1, 'sparring', 'low', 'smoke seed', '[]', '{}', '[]')`,
-      [fighterId],
+          (fighter_id, subject, kind, nervous_system_load, summary, findings, metrics, keyframes)
+        SELECT $1, 'self', 'sparring', 'low', 'smoke seed', '[]', '{}', '[]'
+        FROM generate_series(1, $2::int)`,
+      [fighterId, FREE_ANALYSIS_LIMIT],
     );
 
     const second = await postAnalysis();
     expect(
       second.status,
-      `Expected 402 once the free analysis is used, got ${second.status}: ${JSON.stringify(second.body)}`,
+      `Expected 402 once the free allowance is used, got ${second.status}: ${JSON.stringify(second.body)}`,
     ).toBe(402);
     expect(second.body).toMatchObject({
       code: "FRAME_PLUS_REQUIRED",
@@ -442,7 +444,7 @@ test("analyse video processing always terminates (never silently hangs)", async 
         hasReport: /FRAME Report/i.test(text),
         knownError:
           /Couldn't read this clip|too large to process|couldn't lock onto|movement model|processing stalled|start video playback/i.test(text),
-        lockOnBody: /couldn't lock onto/i.test(text),
+        lockOnBody: /couldn't (?:lock onto|get a reliable body lock)/i.test(text),
       };
     });
     if (state.pct != null && state.pct > maxPct) maxPct = state.pct;

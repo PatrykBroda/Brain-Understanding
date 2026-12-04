@@ -4,7 +4,7 @@
  * Runs against an in-memory ResetStore, so no Postgres is needed.
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import express from "express";
 import bcrypt from "bcryptjs";
 import type { AddressInfo } from "node:net";
@@ -429,6 +429,11 @@ describe("isSessionRevoked", () => {
 // ─── mailer ───────────────────────────────────────────────────────────────────
 
 describe("mailer", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    _setTransportForTests(undefined);
+  });
+
   it("dry-runs (sent:false, no throw) when SMTP is not configured", async () => {
     const prev = process.env["SMTP_HOST"];
     delete process.env["SMTP_HOST"];
@@ -446,6 +451,15 @@ describe("mailer", () => {
     expect(r.sent).toBe(true);
     expect(sendMailFn.mock.calls[0]![0].from).toMatch(/^FRAME </);
     _setTransportForTests(undefined);
+  });
+
+  it("preserves an explicitly configured sender", async () => {
+    const sender = "FRAME Test <noreply@example.com>";
+    vi.stubEnv("MAIL_FROM", sender);
+    const sendMailFn = vi.fn().mockResolvedValue({});
+    _setTransportForTests({ sendMail: sendMailFn } as any);
+    await expect(sendMail(resetCodeEmail("a@b.co", "123456", 30))).resolves.toEqual({ sent: true });
+    expect(sendMailFn.mock.calls[0]![0].from).toBe(sender);
   });
 
   it("templates carry the code in plain + HTML and escape HTML", () => {

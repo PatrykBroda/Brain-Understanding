@@ -15,6 +15,10 @@ export default defineConfig({
     env: {
       AI_INTEGRATIONS_ANTHROPIC_BASE_URL: "https://mock.example.com",
       AI_INTEGRATIONS_ANTHROPIC_API_KEY: "test-key",
+      // Never send real email (or inherit a workspace-specific sender) from tests.
+      // Suites testing SMTP explicitly can inject a transport or stub their own env.
+      SMTP_HOST: "",
+      MAIL_FROM: "",
     },
   },
 });

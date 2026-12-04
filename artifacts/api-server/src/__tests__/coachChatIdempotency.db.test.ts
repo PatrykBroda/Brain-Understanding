@@ -239,7 +239,12 @@ describe("client disconnect", () => {
     // The retry's prompt did not include the partial reply.
     const retryCall = coachCalls().at(-1)!;
     expect(retryCall.messages.at(-1)).toMatchObject({ role: "user" });
-    await waitFor(async () => (await rows()).filter((m) => m.role === "assistant").length === 1);
+    // SSE completion intentionally precedes persistence. The old partial alone
+    // already satisfies "one assistant", so wait for the completed replacement.
+    await waitFor(async () => {
+      const assistants = (await rows()).filter((m) => m.role === "assistant");
+      return assistants.length === 1 && assistants[0]!.clientMessageId === "cm_drop_1";
+    });
     const stored = await rows();
     expect(stored.map((m) => [m.role, m.clientMessageId])).toEqual([
       ["user", "cm_drop_1"],
