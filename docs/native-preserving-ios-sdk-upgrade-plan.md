@@ -263,3 +263,16 @@ The subsequent full retry confirmed the original mail/chat/junior failures were 
 - The video smoke test rejected the current “couldn't get a reliable body lock” message even though it is the expected sampled-video rejection for its synthetic no-person fixture. It now recognizes that specific message alongside the prior wording; it still requires a bounded terminal result and evidence of sampling rather than treating any error as success.
 
 Full configured validation is retried through the task's completion checks, which remain the authoritative record of that attempt. These local checks cannot change the native-upgrade **NO-GO** decision or establish iPhone/StoreKit/APNs/Apple SDK acceptance.
+
+## 12. Re-check after Apple build 104 notice
+
+On **2026-12-06**, the user supplied Apple's delivery notice for **version 1.6, build 104**. It says delivery succeeded and repeats ITMS-90725: the binary used the **iOS 26 SDK**; the stated iOS 27 SDK requirement begins in April 2027. This is not a rejected upload or a new application runtime error. The warning remains unresolved for a future delivery.
+
+The current official Replit documentation search covered Expo Launch, custom native modules, App Store upload and TestFlight:
+
+- Replit's docs say development previews use Expo Go and that a module outside Expo Go may require a development build; they also say EAS CLI and EAS Build are unsupported on Replit.
+- Replit's Launch documentation confirms it builds, signs and uploads iOS apps, but the docs do not identify the Xcode/iOS SDK image used or establish compatibility for FRAME's exact speech-recognition, RevenueCat CocoaPods and push configuration.
+- The docs therefore do **not** answer the Section 6 execution-eligibility or exact-package-support questions. The documentation-only check cannot supply the external supported-workflow decision required by the implementation gate.
+- Replit's status page reported no active incidents during this check; that does not establish the Launch toolchain version or resolve the compatibility questions.
+
+**Decision remains NO-GO.** No app, dependency, version, credential, build, or store submission was changed or started. Do not claim the Apple warning is fixed until a future binary is verified to have been compiled with the required SDK and processed by Apple. The next required evidence is an explicit supported native-preserving procedure and exact Launch toolchain/package compatibility confirmation; until then the SDK upgrade remains blocked.
