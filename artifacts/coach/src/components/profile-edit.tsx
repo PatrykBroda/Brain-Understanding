@@ -276,6 +276,8 @@ export function ProfileEdit({ fighter, onClose }: { fighter: Fighter; onClose: (
           <input
             className={INPUT_CLASS}
             value={form.gym}
+            readOnly={!!fighter.gymBrand}
+            title={fighter.gymBrand ? "Set by your gym. Leave the gym to change it." : undefined}
             placeholder="Where you train"
             onChange={(e) => set("gym", e.target.value)}
           />

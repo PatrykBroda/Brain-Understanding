@@ -1,7 +1,8 @@
-import { pgTable, serial, text, integer, boolean, timestamp, date, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, date, jsonb, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
+import { gymsTable } from "./gyms";
 
 export const fightersTable = pgTable("fighters", {
   id: serial("id").primaryKey(),
@@ -19,7 +20,15 @@ export const fightersTable = pgTable("fighters", {
   primarySport: text("primary_sport").notNull().default(""),
   level: text("level").notNull(),
   trainingFrequency: text("training_frequency").notNull(),
+  // LEGACY free-text gym name (kept: the coach prompt and old clients read it). When the fighter
+  // joins a real gym (`gymId`) this is kept equal to that gym's name.
   gym: text("gym").notNull().default(""),
+  // Real gym membership (one gym per fighter). Set by joining with a gym code; null = none.
+  // Server-managed only: omitted from the insert/update schemas.
+  gymId: integer("gym_id").references((): AnyPgColumn => gymsTable.id, { onDelete: "set null" }),
+  gymJoinedAt: timestamp("gym_joined_at", { withTimezone: true }),
+  // Opt-out of the gym leaderboard (default: shown, by display name + counts only).
+  gymLeaderboardVisible: boolean("gym_leaderboard_visible").notNull().default(true),
   // Head coach / lead trainer — shown in the profile "Camp" block.
   headCoach: text("head_coach").notNull().default(""),
   heightCm: integer("height_cm"),
@@ -90,6 +99,9 @@ export const insertFighterSchema = createInsertSchema(fightersTable)
     heroPosY: true,
     heroZoom: true,
     questionnaireUpdatedAt: true,
+    // gym membership is managed only via /gym/join and /gym/leave.
+    gymId: true,
+    gymJoinedAt: true,
     createdAt: true,
     updatedAt: true,
   })
@@ -112,6 +124,8 @@ export const updateFighterSchema = createInsertSchema(fightersTable)
     spiritAnimalTagline: true,
     vocabularyLevel: true,
     questionnaireUpdatedAt: true,
+    gymId: true,
+    gymJoinedAt: true,
   })
   .extend({
     name: fighterNameSchema,

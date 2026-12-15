@@ -10,6 +10,7 @@ import OrbPage from "@/pages/orb";
 import DashboardPage from "@/pages/dashboard";
 import ProfilePage from "@/pages/profile";
 import HistoryPage from "@/pages/history";
+import GymPage from "@/pages/gym";
 import CampPage from "@/pages/planner";
 import AnalysePage from "@/pages/analyse";
 import SplashPage from "@/pages/splash";
@@ -379,6 +380,11 @@ function AppRoutes() {
             <Route path="/history">
               <Authed>
                 <HistoryPage />
+              </Authed>
+            </Route>
+            <Route path="/gym">
+              <Authed>
+                <GymPage />
               </Authed>
             </Route>
             <Route path="/camp">

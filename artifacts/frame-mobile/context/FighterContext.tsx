@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
+import type { GymBrand } from "@/lib/gym";
 import { reportStartup } from "@/lib/crashReporter";
 
 export interface Fighter {
@@ -42,6 +43,8 @@ export interface Fighter {
   // Onboarding questionnaire answers (question id -> option index); editable from Profile.
   onboardingAnswers?: Record<string, number>;
   timezone?: string;
+  // Gym branding for the card (null when not in a gym); never includes the join code.
+  gymBrand?: GymBrand | null;
   createdAt: string;
   updatedAt: string;
 }
