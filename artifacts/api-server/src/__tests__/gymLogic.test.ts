@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CODE_LENGTH,
+  cleanGymName,
   formatGymCode,
   generateGymCode,
   isValidGymCode,
@@ -92,5 +93,21 @@ describe("leaderboard ranking", () => {
   });
   it("handles an empty gym", () => {
     expect(rankMembers([])).toEqual([]);
+  });
+});
+
+describe("cleanGymName", () => {
+  it("trims, collapses whitespace, strips control chars", () => {
+    expect(cleanGymName("  Iron   Gym \n")).toEqual({ ok: true, name: "Iron Gym" });
+    expect(cleanGymName("Iron\u0000Gym")).toEqual({ ok: true, name: "Iron Gym" });
+  });
+  it("accepts non-Latin names", () => {
+    expect(cleanGymName("ยิมมวยไทย")).toEqual({ ok: true, name: "ยิมมวยไทย" });
+  });
+  it("rejects empty, symbol-only, too short and too long", () => {
+    for (const v of ["", "   ", "!!!", "---", "a", "ab", "a!", "x".repeat(51), 5, null, undefined, {}]) {
+      expect(cleanGymName(v).ok, String(v)).toBe(false);
+    }
+    expect(cleanGymName("x".repeat(50)).ok).toBe(true);
   });
 });

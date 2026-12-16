@@ -11,6 +11,7 @@ import {
   usersTable,
   fightersTable,
   gymClubsTable,
+  gymChatMessagesTable,
   weeklyPlansTable,
   weeklyPlanItemCompletionsTable,
   dailyCheckinsTable,
@@ -63,6 +64,15 @@ async function call(u: { token: string }, method: string, path: string, payload?
   return { status: r.status, ct, json: ct.includes("json") ? ((await r.json()) as any) : null };
 }
 
+/** Create a gym through the API as a fresh throwaway owner who then leaves it (stays owner, not a member). */
+let factorySeq = 0;
+async function createGymAsFactory(payload: Record<string, unknown>) {
+  const o = await mk(`Factory${++factorySeq}`);
+  const r = await call(o, "POST", "/api/gyms", payload);
+  if (r.status === 201) await call(o, "POST", "/api/gym/leave");
+  return r;
+}
+
 beforeAll(async () => {
   const app = express();
   app.use(express.json({ limit: "20mb" }));
@@ -92,9 +102,8 @@ describe("gym_clubs", () => {
     outsider = await mk("Olly");
   });
 
-  it("only site admins create gyms; creator owns it and sees the code", async () => {
-    expect((await call(a, "POST", "/api/gyms", { name: "Nope Gym" })).status).toBe(403);
-    const r = await call(admin, "POST", "/api/gyms", { name: `Test Gym ${tag}`, tagline: "Osss", primaryColor: "#d93a2b" });
+  it("creator owns the gym and sees the code", async () => {
+    const r = await createGymAsFactory({ name: `Test Gym ${tag}`, tagline: "Osss", primaryColor: "#d93a2b" });
     expect(r.status).toBe(201);
     expect(r.json.gym.primaryColor).toBe("#D93A2B");
     expect(r.json.gym.canManage).toBe(true);
@@ -130,6 +139,18 @@ describe("gym_clubs", () => {
     expect(JSON.stringify(r.json.fighter)).not.toContain(code);
     const none = await call(outsider, "GET", "/api/fighter");
     expect(none.json.fighter.gymBrand).toBeNull();
+  });
+
+  it("free-text gym is locked while in a gym (PATCH /fighter ignores it), editable after leaving", async () => {
+    const owner = await mk("LockOwner");
+    const g = await call(owner, "POST", "/api/gyms", { name: `Lock Gym ${tag}` });
+    const r = await call(owner, "PATCH", "/api/fighter", { gym: "Somewhere else" });
+    expect(r.status).toBe(200);
+    expect(r.json.fighter.gym).toBe(`Lock Gym ${tag}`);
+    await call(owner, "POST", "/api/gym/leave");
+    const r2 = await call(owner, "PATCH", "/api/fighter", { gym: "Somewhere else" });
+    expect(r2.json.fighter.gym).toBe("Somewhere else");
+    await db.delete(gymClubsTable).where(eq(gymClubsTable.id, g.json.gym.id));
   });
 
   it("clients cannot write gym membership through /fighter", async () => {
@@ -187,7 +208,7 @@ describe("gym_clubs", () => {
   });
 
   it("switching gyms moves the fighter (one gym only); leaving clears it", async () => {
-    const g2 = await call(admin, "POST", "/api/gyms", { name: `Other Gym ${tag}` });
+    const g2 = await createGymAsFactory({ name: `Other Gym ${tag}` });
     const r = await call(c, "POST", "/api/gym/join", { code: g2.json.gym.code });
     expect(r.json.switched).toBe(true);
     const [f] = await db.select().from(fightersTable).where(eq(fightersTable.id, c.fighterId));
@@ -272,8 +293,8 @@ describe("gym chat", () => {
     m2 = await mk("Max");
     other = await mk("Otto");
     stranger = await mk("Sam");
-    const a = await call(admin, "POST", "/api/gyms", { name: `Chat Gym A ${tag}` });
-    const b = await call(admin, "POST", "/api/gyms", { name: `Chat Gym B ${tag}` });
+    const a = await createGymAsFactory({ name: `Chat Gym A ${tag}` });
+    const b = await createGymAsFactory({ name: `Chat Gym B ${tag}` });
     gymA = a.json.gym.id;
     gymB = b.json.gym.id;
     await call(admin, "POST", `/api/gyms/${gymA}/owner`, { email: `gym-Owner-${tag}@example.com` });
@@ -384,5 +405,190 @@ describe("gym chat", () => {
     await call(m2, "POST", "/api/gym/leave");
     expect((await call(m2, "GET", "/api/gym/chat")).status).toBe(404);
     expect((await call(m2, "POST", "/api/gym/chat", { text: "ghost" })).status).toBe(404);
+  });
+});
+
+describe("any user can create a gym", () => {
+  const made: number[] = [];
+  const mkJunior = async (name: string) => {
+    const u = await mk(name);
+    await db.update(usersTable).set({ isJunior: true }).where(eq(usersTable.id, u.id));
+    return u;
+  };
+
+  it("non-admin creates: owner, auto-joined, 6-digit code, default branding, canManage", async () => {
+    const u = await mk("Creator1", { gymText: "Old free text gym" });
+    const r = await call(u, "POST", "/api/gyms", { name: `  Fresh   Gym ${tag}  ` });
+    expect(r.status).toBe(201);
+    made.push(r.json.gym.id);
+    expect(r.json.gym.name).toBe(`Fresh Gym ${tag}`);
+    expect(r.json.gym.code).toMatch(/^[1-9]\d{5}$/);
+    expect(r.json.codeDisplay).toMatch(/^\d{3} \d{3}$/);
+    expect(r.json.gym.canManage).toBe(true);
+    expect(r.json.gym.primaryColor).toBe("#D93A2B");
+    expect(r.json.gym.memberCount).toBe(1);
+    const [f] = await db.select().from(fightersTable).where(eq(fightersTable.id, u.fighterId));
+    expect(f!.gymId).toBe(r.json.gym.id);
+    expect(f!.gym).toBe(`Fresh Gym ${tag}`);
+    const mine = await call(u, "GET", "/api/gym");
+    expect(mine.json.gym.id).toBe(r.json.gym.id);
+    const [g] = await db.select().from(gymClubsTable).where(eq(gymClubsTable.id, r.json.gym.id));
+    expect(g!.ownerUserId).toBe(u.id);
+  });
+
+  it("creating switches the creator away from the gym they were in", async () => {
+    const owner = await mk("OwnerSw");
+    const g1 = await call(owner, "POST", "/api/gyms", { name: `Switch From ${tag}` });
+    made.push(g1.json.gym.id);
+    const u = await mk("Switcher");
+    expect((await call(u, "POST", "/api/gym/join", { code: g1.json.gym.code })).status).toBe(200);
+    const g2 = await call(u, "POST", "/api/gyms", { name: `Switch To ${tag}` });
+    expect(g2.status).toBe(201);
+    made.push(g2.json.gym.id);
+    expect((await call(u, "GET", "/api/gym")).json.gym.id).toBe(g2.json.gym.id);
+  });
+
+  it("rejects bad names and bad colours", async () => {
+    const u = await mk("BadNames");
+    for (const name of ["", "   ", "!!!", "--", "a", "ab", "x".repeat(51), 42, null]) {
+      const r = await call(u, "POST", "/api/gyms", { name });
+      expect(r.status, JSON.stringify(name)).toBe(400);
+    }
+    expect((await call(u, "POST", "/api/gyms", { name: `Good Name ${tag}`, primaryColor: "red" })).status).toBe(400);
+    expect((await call(u, "POST", "/api/gyms", { name: `Good Name ${tag}`, tagline: "t".repeat(121) })).status).toBe(400);
+  });
+
+  it("duplicate name is 409, case-insensitive and trimmed", async () => {
+    const a = await mk("DupA");
+    const b = await mk("DupB");
+    const r = await call(a, "POST", "/api/gyms", { name: `Dupe Gym ${tag}` });
+    expect(r.status).toBe(201);
+    made.push(r.json.gym.id);
+    const d = await call(b, "POST", "/api/gyms", { name: `  dUPE   gym ${tag} ` });
+    expect(d.status).toBe(409);
+    expect(d.json.code).toBe("NAME_TAKEN");
+    // the failed attempt left b untouched
+    expect((await call(b, "GET", "/api/gym")).json.gym).toBeNull();
+  });
+
+  it("non-Latin names work and still dedupe", async () => {
+    const a = await mk("ThaiA");
+    const b = await mk("ThaiB");
+    const name = `ยิมมวยไทย${tag}`;
+    const r = await call(a, "POST", "/api/gyms", { name });
+    expect(r.status).toBe(201);
+    made.push(r.json.gym.id);
+    expect((await call(b, "POST", "/api/gyms", { name })).status).toBe(409);
+  });
+
+  it("a second gym by the same owner is 409 ALREADY_OWNER and creates nothing", async () => {
+    const u = await mk("Twice");
+    const r = await call(u, "POST", "/api/gyms", { name: `Twice One ${tag}` });
+    expect(r.status).toBe(201);
+    made.push(r.json.gym.id);
+    const r2 = await call(u, "POST", "/api/gyms", { name: `Twice Two ${tag}` });
+    expect(r2.status).toBe(409);
+    expect(r2.json.code).toBe("ALREADY_OWNER");
+    const owned = await db.select().from(gymClubsTable).where(eq(gymClubsTable.ownerUserId, u.id));
+    expect(owned).toHaveLength(1);
+  });
+
+  it("concurrent creates by one user: exactly one wins", async () => {
+    const u = await mk("Racer");
+    const rs = await Promise.all([1, 2, 3].map((i) => call(u, "POST", "/api/gyms", { name: `Race Gym ${i} ${tag}` })));
+    const ok = rs.filter((r) => r.status === 201);
+    expect(ok).toHaveLength(1);
+    made.push(ok[0]!.json.gym.id);
+    expect(rs.filter((r) => r.status === 409)).toHaveLength(2);
+    expect(await db.select().from(gymClubsTable).where(eq(gymClubsTable.ownerUserId, u.id))).toHaveLength(1);
+  });
+
+  it("junior accounts are blocked", async () => {
+    const j = await mkJunior("KidGym");
+    const r = await call(j, "POST", "/api/gyms", { name: `Kid Gym ${tag}` });
+    expect(r.status).toBe(403);
+    expect(await db.select().from(gymClubsTable).where(eq(gymClubsTable.ownerUserId, j.id))).toHaveLength(0);
+  });
+
+  it("rate limit: 3 creation attempts per hour per user, then 429", async () => {
+    const u = await mk("Spammer");
+    // invalid names do not consume the budget
+    expect((await call(u, "POST", "/api/gyms", { name: "!!" })).status).toBe(400);
+    const first = await call(u, "POST", "/api/gyms", { name: `Spam One ${tag}` });
+    expect(first.status).toBe(201);
+    made.push(first.json.gym.id);
+    expect((await call(u, "POST", "/api/gyms", { name: `Spam Two ${tag}` })).status).toBe(409);
+    expect((await call(u, "POST", "/api/gyms", { name: `Spam Three ${tag}` })).status).toBe(409);
+    const r = await call(u, "POST", "/api/gyms", { name: `Spam Four ${tag}` });
+    expect(r.status).toBe(429);
+    expect(r.json.code).toBe("RATE_LIMITED");
+  });
+
+  it("owner can rename (dupe 409), rotate code, upload logo, list and remove members, delete messages; not delete the gym", async () => {
+    const owner = await mk("OwnerPerm");
+    const m1 = await mk("Member1");
+    const other = await mk("OtherOwner");
+    const g = await call(owner, "POST", "/api/gyms", { name: `Owner Perm ${tag}` });
+    const o2 = await call(other, "POST", "/api/gyms", { name: `Other Perm ${tag}` });
+    made.push(g.json.gym.id, o2.json.gym.id);
+    const id = g.json.gym.id;
+    expect((await call(m1, "POST", "/api/gym/join", { code: g.json.gym.code })).status).toBe(200);
+    expect((await call(owner, "PATCH", `/api/gyms/${id}`, { name: `other perm ${tag}` })).status).toBe(409);
+    expect((await call(owner, "PATCH", `/api/gyms/${id}`, { name: "??" })).status).toBe(400);
+    const ren = await call(owner, "PATCH", `/api/gyms/${id}`, { name: `Owner Perm Renamed ${tag}`, tagline: "Osss" });
+    expect(ren.status).toBe(200);
+    expect((await call(owner, "POST", `/api/gyms/${id}/rotate-code`)).status).toBe(200);
+    expect((await call(owner, "POST", `/api/gyms/${id}/logo`, { mimeType: "image/png", filename: "l.png", dataBase64: PNG })).status).toBe(200);
+    // members
+    const list = await call(owner, "GET", `/api/gyms/${id}/members`);
+    expect(list.json.members.map((x: any) => x.name).sort()).toEqual(["Member1", "OwnerPerm"]);
+    expect(JSON.stringify(list.json)).not.toMatch(/@|email/);
+    expect((await call(m1, "GET", `/api/gyms/${id}/members`)).status).toBe(404);
+    // chat moderation
+    const msg = await call(m1, "POST", "/api/gym/chat", { text: "hello" });
+    expect((await call(owner, "DELETE", `/api/gym/chat/${msg.json.message.id}`)).status).toBe(200);
+    // remove member
+    expect((await call(other, "DELETE", `/api/gyms/${id}/members/${m1.fighterId}`)).status).toBe(404);
+    expect((await call(owner, "DELETE", `/api/gyms/${id}/members/${m1.fighterId}`)).status).toBe(200);
+    expect((await call(m1, "GET", "/api/gym")).json.gym).toBeNull();
+    expect((await call(owner, "DELETE", `/api/gyms/${id}/members/${m1.fighterId}`)).status).toBe(404);
+    // owner may not delete the gym
+    expect((await call(owner, "DELETE", `/api/gyms/${id}`)).status).toBe(403);
+  });
+
+  it("site admin: delete gym nulls members' gym, removes chat, keeps fighters; non-admin 403; unknown 404", async () => {
+    const admin = await mk("DelAdmin", { admin: true });
+    const owner = await mk("DelOwner");
+    const m = await mk("DelMember");
+    const g = await call(owner, "POST", "/api/gyms", { name: `Doomed Gym ${tag}` });
+    const id = g.json.gym.id;
+    await call(m, "POST", "/api/gym/join", { code: g.json.gym.code });
+    await call(m, "POST", "/api/gym/chat", { text: "bye" });
+    expect((await call(owner, "DELETE", `/api/gyms/${id}`)).status).toBe(403);
+    expect((await call(m, "DELETE", `/api/gyms/${id}`)).status).toBe(403);
+    expect((await call(admin, "DELETE", "/api/gyms/99999999")).status).toBe(404);
+    expect((await call(admin, "DELETE", `/api/gyms/${id}`)).status).toBe(200);
+    expect(await db.select().from(gymClubsTable).where(eq(gymClubsTable.id, id))).toHaveLength(0);
+    expect(await db.select().from(gymChatMessagesTable).where(eq(gymChatMessagesTable.gymId, id))).toHaveLength(0);
+    for (const u of [owner, m]) {
+      const [f] = await db.select().from(fightersTable).where(eq(fightersTable.id, u.fighterId));
+      expect(f).toBeTruthy();
+      expect(f!.gymId).toBeNull();
+      expect(f!.gym).toBe("");
+    }
+    // owner is free to create again afterwards
+    const again = await call(owner, "POST", "/api/gyms", { name: `Doomed Gym ${tag}` });
+    expect(again.status).toBe(201);
+    made.push(again.json.gym.id);
+  });
+
+  it("site admin can rename any gym", async () => {
+    const admin = await mk("RenAdmin", { admin: true });
+    const owner = await mk("RenOwner");
+    const g = await call(owner, "POST", "/api/gyms", { name: `Before Rename ${tag}` });
+    made.push(g.json.gym.id);
+    const r = await call(admin, "PATCH", `/api/gyms/${g.json.gym.id}`, { name: `After Rename ${tag}` });
+    expect(r.status).toBe(200);
+    expect(r.json.gym.name).toBe(`After Rename ${tag}`);
   });
 });

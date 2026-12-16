@@ -78,6 +78,8 @@ export const gymApi = {
   get: () => gymFetch<{ gym: Gym | null }>("api/gym"),
   join: (code: string) =>
     gymFetch<{ gym: Gym; switched: boolean }>("api/gym/join", { method: "POST", body: JSON.stringify({ code }) }),
+  create: (input: { name: string; tagline?: string; primaryColor?: string; accentColor?: string }) =>
+    gymFetch<{ gym: Gym; codeDisplay: string }>("api/gyms", { method: "POST", body: JSON.stringify(input) }),
   leave: () => gymFetch<{ gym: null }>("api/gym/leave", { method: "POST" }),
   setVisible: (leaderboardVisible: boolean) =>
     gymFetch<{ leaderboardVisible: boolean }>("api/gym/membership", {
@@ -108,3 +110,13 @@ export function wordmarkLines(name: string): [string, string] {
 export const cleanCodeInput = (v: string) => v.replace(/\D/g, "").slice(0, 6);
 /** "482917" -> "482 917". */
 export const formatCode = (c: string) => (c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c);
+
+/** Colour presets for "Create a gym": [label, primary, accent]. */
+export const GYM_COLOR_PRESETS: ReadonlyArray<{ label: string; primary: string; accent: string }> = [
+  { label: "Red", primary: "#D93A2B", accent: "#FFFFFF" },
+  { label: "Blue", primary: "#1F4FD8", accent: "#FFFFFF" },
+  { label: "Green", primary: "#1E8E4E", accent: "#FFFFFF" },
+  { label: "Gold", primary: "#E0A800", accent: "#111111" },
+  { label: "Purple", primary: "#6B3FD1", accent: "#FFFFFF" },
+  { label: "Black", primary: "#1A1A1A", accent: "#FFFFFF" },
+];

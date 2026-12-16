@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { pgTable, serial, text, boolean, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 
@@ -39,6 +40,10 @@ export const gymClubsTable = pgTable(
   (t) => ({
     slugUq: uniqueIndex("gym_clubs_slug_unique").on(t.slug),
     codeUq: uniqueIndex("gym_clubs_code_unique").on(t.code),
+    // One owned gym per user (NULL owners are distinct, so ownerless gyms are fine).
+    ownerUq: uniqueIndex("gym_clubs_owner_unique").on(t.ownerUserId),
+    // Names are unique case-insensitively and trimmed, in any script.
+    nameUq: uniqueIndex("gym_clubs_name_lower_unique").on(sql`lower(btrim(${t.name}))`),
   }),
 );
 

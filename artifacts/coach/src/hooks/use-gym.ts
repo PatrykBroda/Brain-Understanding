@@ -23,6 +23,7 @@ export function useGymActions() {
   };
   return {
     join: useMutation({ mutationFn: (code: string) => gymApi.join(code), onSuccess: refresh }),
+    create: useMutation({ mutationFn: (v: Parameters<typeof gymApi.create>[0]) => gymApi.create(v), onSuccess: refresh }),
     leave: useMutation({ mutationFn: () => gymApi.leave(), onSuccess: refresh }),
     setVisible: useMutation({ mutationFn: (v: boolean) => gymApi.setVisible(v), onSuccess: refresh }),
   };
