@@ -83,3 +83,6 @@ export const GYM_COLOR_PRESETS: ReadonlyArray<{ label: string; primary: string; 
   { label: "Purple", primary: "#6B3FD1", accent: "#FFFFFF" },
   { label: "Black", primary: "#1A1A1A", accent: "#FFFFFF" },
 ];
+
+/** A code-based gym in search results. Name and city only: the join code is never listed. */
+export type GymClubHit = { id: number; name: string; city: string };

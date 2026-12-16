@@ -6,6 +6,7 @@ import { h, JuniorError, nowOf, parse, userId, uuidParam } from "../../lib/junio
 import { recordHistory } from "../../lib/junior/history";
 import { assertGuardian } from "../../lib/junior/authz";
 import { rateLimitCheck, type RateBucket } from "../auth";
+import { searchGymClubs } from "../../lib/gymService";
 
 /**
  * "Join a gym" for ANY account: search the public gym list, request to join (an adult as a member, or a
@@ -53,7 +54,10 @@ router.get(
       .orderBy(asc(sql`lower(${gymsTable.name})`), asc(gymsTable.id))
       .limit(limit)
       .offset(offset);
-    res.json({ gyms: rows, limit, offset });
+    // `gyms` (junior portal gyms, uuid ids) is unchanged for existing builds. `clubs` is the additive list of
+    // code-based gyms (integer ids; name + city only, never the join code). First page only.
+    const clubs = offset === 0 ? await searchGymClubs(q, limit) : [];
+    res.json({ gyms: rows, clubs, limit, offset });
   }),
 );
 

@@ -17,6 +17,7 @@ import {
   userRolesTable,
   childrenTable,
   gymsTable,
+  gymClubsTable,
   attendanceLogsTable,
   classOccurrencesTable,
   juniorAccountsTable,
@@ -162,6 +163,31 @@ describe("gym search", () => {
     expect((await call(adult, "GET", `/junior/gym-search?q=Closed Gym ${RUN}`)).json.gyms).toHaveLength(0);
     expect(g).toBeTruthy();
     expect((await call(adult, "GET", "/junior/gym-search?q=%25")).json.gyms).toHaveLength(0);
+  });
+  it("also returns code-based gyms (clubs) by name or city, id/name/city only, never the join code; `gyms` keeps its old shape", async () => {
+    const [club] = await db
+      .insert(gymClubsTable)
+      .values({ name: `Carlson Gracie Test ${RUN}`, slug: `cg-test-${RUN}`, code: "918273", location: "Thalang, Phuket" })
+      .returning();
+    const r = await call(adult, "GET", `/junior/gym-search?q=carlson gracie test ${RUN}`);
+    expect(r.status).toBe(200);
+    expect(r.json.gyms).toEqual([]); // junior-portal list unaffected
+    expect(r.json.clubs).toHaveLength(1);
+    expect(Object.keys(r.json.clubs[0]).sort()).toEqual(["city", "id", "name"]);
+    expect(r.json.clubs[0]).toMatchObject({ id: club!.id, city: "Thalang, Phuket" });
+    expect(r.text).not.toContain(club!.code);
+    const byCity = await call(adult, "GET", "/junior/gym-search?q=THALANG");
+    expect(byCity.json.clubs.map((c: any) => c.id)).toContain(club!.id);
+    // old fields still present with the old meaning (backward compat for existing builds)
+    const old = await call(adult, "GET", `/junior/gym-search?q=alpha boxing ${RUN}`);
+    expect(old.json.gyms).toHaveLength(1);
+    expect(Object.keys(old.json.gyms[0]).sort()).toEqual(["city", "id", "name"]);
+    expect(old.json).toHaveProperty("limit");
+    expect(old.json).toHaveProperty("offset");
+    // inactive clubs are hidden, % is literal
+    await db.update(gymClubsTable).set({ active: false }).where(eq(gymClubsTable.id, club!.id));
+    expect((await call(adult, "GET", `/junior/gym-search?q=carlson gracie test ${RUN}`)).json.clubs).toHaveLength(0);
+    expect((await call(adult, "GET", "/junior/gym-search?q=%25")).json.clubs).toHaveLength(0);
   });
   it("rate-limits", async () => {
     let last = 0;
@@ -336,6 +362,8 @@ describe("junior accounts: creation, consent, link", () => {
       const blocked = [
         ["GET", "/junior/gym-search?q=a"],
         ["POST", "/junior/gym-join-requests"],
+        ["POST", "/gym/join"],
+        ["POST", "/gyms"],
         ["GET", "/junior/children"],
         ["POST", "/junior/guardian-invites/accept"],
         ["POST", `/junior/children/${kid}/guardians/${pa.id}/revoke`],
