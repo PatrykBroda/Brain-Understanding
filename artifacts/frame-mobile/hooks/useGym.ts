@@ -37,6 +37,11 @@ export function useGymActions() {
   };
   return {
     join: useMutation({ mutationFn: (code: string) => apiPost<{ gym: Gym }>("/gym/join", { code }), onSuccess: refresh }),
+    create: useMutation({
+      mutationFn: (v: { name: string; tagline?: string; primaryColor?: string; accentColor?: string }) =>
+        apiPost<{ gym: Gym; codeDisplay: string }>("/gyms", v),
+      onSuccess: refresh,
+    }),
     leave: useMutation({ mutationFn: () => apiPost<{ gym: null }>("/gym/leave"), onSuccess: refresh }),
     setVisible: useMutation({
       mutationFn: (leaderboardVisible: boolean) => apiPatch<{ leaderboardVisible: boolean }>("/gym/membership", { leaderboardVisible }),

@@ -38,6 +38,24 @@ export function slugify(name: string): string {
     .slice(0, 60);
 }
 
+export const GYM_NAME_MIN = 3;
+export const GYM_NAME_MAX = 50;
+
+/**
+ * Name rules for a user-created gym: trimmed, inner whitespace collapsed, 3-50 chars, no control chars,
+ * and at least two letters/digits (any script) so "!!!" / "---" / "  " are rejected.
+ */
+export function cleanGymName(raw: unknown): { ok: true; name: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") return { ok: false, error: "Gym name is required." };
+  // eslint-disable-next-line no-control-regex
+  const name = raw.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+  if (!name) return { ok: false, error: "Gym name is required." };
+  if (name.length < GYM_NAME_MIN) return { ok: false, error: `Gym name must be at least ${GYM_NAME_MIN} characters.` };
+  if (name.length > GYM_NAME_MAX) return { ok: false, error: `Gym name must be at most ${GYM_NAME_MAX} characters.` };
+  if ((name.match(/[\p{L}\p{N}]/gu) ?? []).length < 2) return { ok: false, error: "Gym name must contain letters or numbers." };
+  return { ok: true, name };
+}
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 export function isHexColor(v: unknown): v is string {
   return typeof v === "string" && HEX.test(v);

@@ -73,3 +73,13 @@ export type ChatPage = { messages: ChatMessage[]; hasMore: boolean; canModerate:
 export const cleanCodeInput = (v: string) => v.replace(/\D/g, "").slice(0, 6);
 /** "482917" -> "482 917". */
 export const formatCode = (c: string) => (c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c);
+
+/** Colour presets for "Create a gym". */
+export const GYM_COLOR_PRESETS: ReadonlyArray<{ label: string; primary: string; accent: string }> = [
+  { label: "Red", primary: "#D93A2B", accent: "#FFFFFF" },
+  { label: "Blue", primary: "#1F4FD8", accent: "#FFFFFF" },
+  { label: "Green", primary: "#1E8E4E", accent: "#FFFFFF" },
+  { label: "Gold", primary: "#E0A800", accent: "#111111" },
+  { label: "Purple", primary: "#6B3FD1", accent: "#FFFFFF" },
+  { label: "Black", primary: "#1A1A1A", accent: "#FFFFFF" },
+];

@@ -1,10 +1,11 @@
+import crypto from "node:crypto";
 import { Router, type IRouter, type Request } from "express";
 import { db, gymClubsTable, fightersTable, usersTable, gymChatMessagesTable, type GymClub } from "@workspace/db";
-import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, ne, or, sql } from "drizzle-orm";
 import { getUserFighter } from "../middlewares/authMiddleware";
 import { rateLimitCheck } from "./auth";
 import { resolveUploadMime, sniffMime } from "../lib/uploadMime";
-import { isValidGymCode, normalizeGymCode, parseWindow, slugify, formatGymCode } from "../lib/gymLogic";
+import { isValidGymCode, normalizeGymCode, parseWindow, slugify, formatGymCode, cleanGymName } from "../lib/gymLogic";
 import {
   canManageGym,
   findGymByCode,
@@ -17,7 +18,8 @@ import {
 } from "../lib/gymService";
 
 /**
- * Gyms: join with a code, one gym per fighter, gym page + leaderboard, owner/site-admin branding.
+ * Gyms: any fighter can create one (one owned gym each), join with a code, one gym per fighter,
+ * gym page + leaderboard, owner/site-admin branding.
  * Mounted before the AI-consent gate: none of this touches the AI provider.
  */
 const router: IRouter = Router();
@@ -270,38 +272,153 @@ async function managed(req: Request, res: import("express").Response): Promise<G
   return gym;
 }
 
-// POST /gyms { name, ...branding } — site admins only. Creator becomes the owner.
+// POST /gyms { name, tagline?, location?, primaryColor?, accentColor? } — any signed-in fighter (junior accounts never
+// reach this: restrictJuniorAccounts 403s them). The creator owns the gym and is auto-joined to it.
+const createHourStore = new Map<string, { count: number; resetAt: number }>();
+const createDayStore = new Map<string, { count: number; resetAt: number }>();
+export const GYM_CREATE_PER_HOUR = 3;
+export const GYM_CREATE_PER_DAY = 10;
+
+/** Postgres unique violation (23505), whether raw or wrapped by drizzle (`cause`). Returns the constraint/index name. */
+function uniqueViolation(err: unknown): string | null {
+  for (let e: any = err, i = 0; e && i < 4; e = e.cause, i++) {
+    if (e.code === "23505") return String(e.constraint ?? e.constraint_name ?? e.detail ?? e.message ?? "unique");
+  }
+  return null;
+}
+
 router.post("/gyms", async (req, res) => {
-  if (!(await isSiteAdmin(req.userId!))) {
-    res.status(403).json({ error: "Only site admins can create gyms." });
-    return;
-  }
   const body = (req.body ?? {}) as Record<string, unknown>;
-  const v = validateBranding(body);
+  const nm = cleanGymName(body.name);
+  if (!nm.ok) {
+    res.status(400).json({ error: nm.error, code: "INVALID_NAME" });
+    return;
+  }
+  const v = validateBranding({ ...body, name: nm.name });
   if (!v.ok) {
-    res.status(400).json({ error: v.error });
+    res.status(400).json({ error: v.error, code: "INVALID_BRANDING" });
     return;
   }
-  if (!v.patch.name) {
-    res.status(400).json({ error: "name is required" });
+  const fighter = await getUserFighter(req);
+  if (!fighter) {
+    res.status(404).json({ error: "Finish setting up your profile first.", code: "NO_FIGHTER" });
     return;
   }
-  const slug = slugify(v.patch.name);
-  if (!slug) {
-    res.status(400).json({ error: "name must contain letters or numbers" });
+  if (
+    !rateLimitCheck(`gymcreate-h:${req.userId}`, GYM_CREATE_PER_HOUR, 60 * 60 * 1000, createHourStore) ||
+    !rateLimitCheck(`gymcreate-d:${req.userId}`, GYM_CREATE_PER_DAY, 24 * 60 * 60 * 1000, createDayStore)
+  ) {
+    res.setHeader("Retry-After", "3600");
+    res.status(429).json({ error: "You're creating gyms too fast. Try again later.", code: "RATE_LIMITED" });
     return;
   }
-  const [dupe] = await db.select({ id: gymClubsTable.id }).from(gymClubsTable).where(eq(gymClubsTable.slug, slug)).limit(1);
-  if (dupe) {
-    res.status(409).json({ error: "A gym with that name already exists." });
+  const name = nm.name;
+  // Non-Latin names slugify to "": fall back to a random slug (uniqueness of the name itself is the lower(name) index).
+  const slug = slugify(name) || `gym-${crypto.randomBytes(5).toString("hex")}`;
+  try {
+    // Pick the code before the transaction (the txn holds one connection; freshCode uses the pool). The unique
+    // index is the final guard: a collision (1 in ~900k) surfaces as a 23505 on gym_clubs_code_unique.
+    const code = await freshCode();
+    const created = await db.transaction(async (tx) => {
+      const [owned] = await tx.select({ id: gymClubsTable.id }).from(gymClubsTable).where(eq(gymClubsTable.ownerUserId, req.userId!)).limit(1);
+      if (owned) return { err: "ALREADY_OWNER" as const };
+      const [dupe] = await tx
+        .select({ id: gymClubsTable.id })
+        .from(gymClubsTable)
+        .where(or(sql`lower(btrim(${gymClubsTable.name})) = lower(${name})`, eq(gymClubsTable.slug, slug)))
+        .limit(1);
+      if (dupe) return { err: "NAME_TAKEN" as const };
+      const [g] = await tx
+        .insert(gymClubsTable)
+        .values({ ...v.patch, name, slug, code, ownerUserId: req.userId! })
+        .returning();
+      // Creator is auto-joined (switching away from any gym they were in), same fields as /gym/join.
+      await tx
+        .update(fightersTable)
+        .set({ gymId: g!.id, gymJoinedAt: new Date(), gym: name })
+        .where(eq(fightersTable.id, fighter.id));
+      return { gym: g! };
+    });
+    if ("err" in created) {
+      if (created.err === "ALREADY_OWNER") {
+        res.status(409).json({ error: "You already own a gym. Rejoin it with its code instead of creating another.", code: "ALREADY_OWNER" });
+      } else {
+        res.status(409).json({ error: "A gym with that name already exists.", code: "NAME_TAKEN" });
+      }
+      return;
+    }
+    res.status(201).json({ gym: await toDTO(created.gym, req.userId!), codeDisplay: formatGymCode(created.gym.code) });
+  } catch (err) {
+    const u = uniqueViolation(err);
+    if (u) {
+      // A concurrent request won the race on the owner / name / slug / code index.
+      if (/code/.test(u)) {
+        res.status(503).json({ error: "Couldn't generate a gym code. Try again.", code: "TRY_AGAIN" });
+        return;
+      }
+      const owner = /owner/.test(u);
+      res.status(409).json({
+        error: owner ? "You already own a gym." : "A gym with that name already exists.",
+        code: owner ? "ALREADY_OWNER" : "NAME_TAKEN",
+      });
+      return;
+    }
+    throw err;
+  }
+});
+
+// DELETE /gyms/:id — site admins only. Members' gym_id is set null (FK ON DELETE SET NULL), chat messages cascade.
+router.delete("/gyms/:id", async (req, res) => {
+  if (!(await isSiteAdmin(req.userId!))) {
+    res.status(403).json({ error: "Only site admins can delete gyms." });
     return;
   }
-  const code = await freshCode();
-  const [created] = await db
-    .insert(gymClubsTable)
-    .values({ ...v.patch, name: v.patch.name, slug, code, ownerUserId: req.userId! })
-    .returning();
-  res.status(201).json({ gym: await toDTO(created!, req.userId!) });
+  const gym = await loadGym(Number(req.params.id));
+  if (!gym) {
+    res.status(404).json({ error: "gym not found" });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    // Legacy free text mirrors the gym name while joined: clear it like /gym/leave does.
+    await tx.update(fightersTable).set({ gym: "", gymJoinedAt: null }).where(and(eq(fightersTable.gymId, gym.id), eq(fightersTable.gym, gym.name)));
+    await tx.update(fightersTable).set({ gymId: null, gymJoinedAt: null }).where(eq(fightersTable.gymId, gym.id));
+    await tx.delete(gymChatMessagesTable).where(eq(gymChatMessagesTable.gymId, gym.id));
+    await tx.delete(gymClubsTable).where(eq(gymClubsTable.id, gym.id));
+  });
+  res.json({ ok: true });
+});
+
+// GET /gyms/:id/members — managers: display name + joined date only
+router.get("/gyms/:id/members", async (req, res) => {
+  const gym = await managed(req, res);
+  if (!gym) return;
+  const rows = await db
+    .select({ fighterId: fightersTable.id, name: fightersTable.name, joinedAt: fightersTable.gymJoinedAt })
+    .from(fightersTable)
+    .where(eq(fightersTable.gymId, gym.id))
+    .orderBy(asc(fightersTable.id));
+  res.json({ members: rows.map((r) => ({ fighterId: r.fighterId, name: r.name.trim() || "Fighter", joinedAt: r.joinedAt?.toISOString() ?? null, isOwner: false })) });
+});
+
+// DELETE /gyms/:id/members/:fighterId — managers remove a member (they can rejoin with the code unless it is rotated)
+router.delete("/gyms/:id/members/:fighterId", async (req, res) => {
+  const gym = await managed(req, res);
+  if (!gym) return;
+  const fid = intParam(req.params.fighterId);
+  if (fid == null) {
+    res.status(404).json({ error: "member not found" });
+    return;
+  }
+  const [m] = await db.select().from(fightersTable).where(and(eq(fightersTable.id, fid), eq(fightersTable.gymId, gym.id))).limit(1);
+  if (!m) {
+    res.status(404).json({ error: "member not found" });
+    return;
+  }
+  await db
+    .update(fightersTable)
+    .set({ gymId: null, gymJoinedAt: null, ...(m.gym === gym.name ? { gym: "" } : {}) })
+    .where(eq(fightersTable.id, m.id));
+  res.json({ ok: true });
 });
 
 // GET /gyms/:id — managers (full DTO incl. code)
@@ -314,12 +431,32 @@ router.get("/gyms/:id", async (req, res) => {
 router.patch("/gyms/:id", async (req, res) => {
   const gym = await managed(req, res);
   if (!gym) return;
-  const v = validateBranding((req.body ?? {}) as Record<string, unknown>);
+  const pbody = { ...((req.body ?? {}) as Record<string, unknown>) };
+  if (pbody.name !== undefined) {
+    const nm = cleanGymName(pbody.name);
+    if (!nm.ok) {
+      res.status(400).json({ error: nm.error, code: "INVALID_NAME" });
+      return;
+    }
+    pbody.name = nm.name;
+  }
+  const v = validateBranding(pbody);
   if (!v.ok) {
     res.status(400).json({ error: v.error });
     return;
   }
   const patch = { ...v.patch };
+  if (patch.name && patch.name.trim().toLowerCase() !== gym.name.trim().toLowerCase()) {
+    const [dupe] = await db
+      .select({ id: gymClubsTable.id })
+      .from(gymClubsTable)
+      .where(and(sql`lower(btrim(${gymClubsTable.name})) = lower(${patch.name})`, ne(gymClubsTable.id, gym.id)))
+      .limit(1);
+    if (dupe) {
+      res.status(409).json({ error: "A gym with that name already exists.", code: "NAME_TAKEN" });
+      return;
+    }
+  }
   if (Object.keys(patch).length === 0) {
     res.json({ gym: await toDTO(gym, req.userId!) });
     return;

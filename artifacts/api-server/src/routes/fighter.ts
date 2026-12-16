@@ -151,6 +151,9 @@ router.patch("/fighter", async (req, res) => {
     patch.age = derivedAge;
   }
 
+  // While in a real gym the legacy free-text gym mirrors the gym's name: clients cannot change it (leave the gym first).
+  if (existing.gymId != null) delete patch.gym;
+
   if (Object.keys(patch).length === 0) {
     res.json({ fighter: await respondFighter(existing, {}, req.log) });
     return;

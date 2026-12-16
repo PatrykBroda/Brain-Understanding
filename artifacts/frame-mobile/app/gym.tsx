@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { gymErrorMessage, useGym, useGymActions, useGymChat, useLeaderboard } from "@/hooks/useGym";
 import { GymWordmark } from "@/components/GymWordmark";
-import { cleanCodeInput, formatCode, safeColor, type Gym } from "@/lib/gym";
+import { GYM_COLOR_PRESETS, cleanCodeInput, formatCode, safeColor, type Gym } from "@/lib/gym";
 import { FREE_TEXT } from "@/lib/textInputProps";
 import { FONT, TEXT_PRIMARY, TEXT_SECONDARY, caption } from "@/constants/typography";
 
@@ -40,6 +40,76 @@ function JoinForm() {
         accessibilityRole="button"
       >
         {join.isPending ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Join</Text>}
+      </Pressable>
+    </View>
+  );
+}
+
+function CreateGymForm() {
+  const { create } = useGymActions();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [tagline, setTagline] = useState("");
+  const [color, setColor] = useState(0);
+  const preset = GYM_COLOR_PRESETS[color]!;
+  const ready = name.trim().length >= 3 && !create.isPending;
+  if (!open) {
+    return (
+      <View style={s.panel}>
+        <Text style={s.body}>Run a gym? Set up yours and share the code with your students.</Text>
+        <Pressable onPress={() => setOpen(true)} accessibilityRole="button" style={s.secondary}>
+          <Text style={s.secondaryText}>Create a gym</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <View style={s.panel}>
+      <Text style={s.title}>Create a gym</Text>
+      <TextInput
+        value={name}
+        onChangeText={setName}
+        placeholder="Gym name"
+        placeholderTextColor="#666"
+        maxLength={50}
+        {...FREE_TEXT}
+        accessibilityLabel="Gym name"
+        style={[s.input, { textAlign: "left", letterSpacing: 0 }]}
+      />
+      <TextInput
+        value={tagline}
+        onChangeText={setTagline}
+        placeholder="Tagline (optional)"
+        placeholderTextColor="#666"
+        maxLength={120}
+        {...FREE_TEXT}
+        accessibilityLabel="Tagline"
+        style={[s.input, { textAlign: "left", letterSpacing: 0 }]}
+      />
+      <View style={{ flexDirection: "row", gap: 12, justifyContent: "center", paddingVertical: 4 }}>
+        {GYM_COLOR_PRESETS.map((p, i) => (
+          <Pressable
+            key={p.label}
+            onPress={() => setColor(i)}
+            accessibilityRole="radio"
+            accessibilityLabel={p.label}
+            accessibilityState={{ selected: color === i }}
+            hitSlop={4}
+            style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: p.primary, borderWidth: 2, borderColor: color === i ? "#fff" : "transparent" }}
+          />
+        ))}
+      </View>
+      {create.isError ? <Text style={s.err}>{gymErrorMessage(create.error)}</Text> : null}
+      <Pressable
+        onPress={() =>
+          ready &&
+          create.mutate({ name: name.trim(), tagline: tagline.trim() || undefined, primaryColor: preset.primary, accentColor: preset.accent })
+        }
+        disabled={!ready}
+        style={[s.primary, !ready && { opacity: 0.5 }]}
+        accessibilityRole="button"
+      >
+        {create.isPending ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Create gym</Text>}
       </Pressable>
     </View>
   );
@@ -221,7 +291,10 @@ export default function GymScreen() {
         ) : q.isError ? (
           <Text style={s.err}>Couldn't load your gym.</Text>
         ) : !gym ? (
-          <JoinForm />
+          <>
+            <JoinForm />
+            <CreateGymForm />
+          </>
         ) : (
           <>
             <View style={[s.hero, { backgroundColor: safeColor(gym.primaryColor, "#D93A2B"), borderColor: `${safeColor(gym.accentColor, "#FFFFFF")}33` }]}>
@@ -269,5 +342,7 @@ const s = StyleSheet.create({
   err: { fontFamily: FONT.regular, fontSize: 13, lineHeight: 19, color: ERR },
   code: { fontFamily: FONT.medium, fontSize: 18, letterSpacing: 3, color: TEXT_PRIMARY },
   primary: { backgroundColor: "#8A6A2F", paddingVertical: 12, minHeight: 44, justifyContent: "center", alignItems: "center" },
+  secondary: { borderColor: "#555", borderWidth: 1, paddingVertical: 12, minHeight: 44, justifyContent: "center", alignItems: "center" },
+  secondaryText: { fontFamily: FONT.medium, fontSize: 14, color: TEXT_PRIMARY },
   primaryText: { fontFamily: FONT.medium, fontSize: 14, color: "#fff" },
 });

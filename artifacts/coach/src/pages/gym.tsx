@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { ChevronLeft, Copy, Check } from "lucide-react";
 import { useGym, useGymActions, useGymChat, useLeaderboard } from "@/hooks/use-gym";
 import { GymWordmark } from "@/components/gym-wordmark";
-import { GymError, cleanCodeInput, formatCode, type Gym } from "@/lib/gym";
+import { GYM_COLOR_PRESETS, GymError, cleanCodeInput, formatCode, type Gym } from "@/lib/gym";
 
 function JoinForm() {
   const { join } = useGymActions();
@@ -44,6 +44,84 @@ function JoinForm() {
         className="mt-4 w-full border border-primary/50 text-primary py-3 type-label font-medium hover:bg-primary/10 disabled:opacity-40"
       >
         {join.isPending ? "Joining…" : "Join"}
+      </button>
+    </form>
+  );
+}
+
+function CreateGymForm() {
+  const { create } = useGymActions();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [tagline, setTagline] = useState("");
+  const [color, setColor] = useState(0);
+  const err = create.error instanceof GymError ? create.error.message : create.error ? "Couldn't create the gym. Try again." : null;
+  if (!open) {
+    return (
+      <div className="max-w-sm mx-auto text-center mt-10 pt-8 border-t border-white/10">
+        <p className="font-sans font-extralight text-[0.95rem] text-foreground/80">Run a gym? Set up yours and share the code.</p>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="mt-4 w-full border border-white/25 text-foreground py-3 type-label font-medium hover:bg-white/5"
+        >
+          Create a gym
+        </button>
+      </div>
+    );
+  }
+  const preset = GYM_COLOR_PRESETS[color]!;
+  const ready = name.trim().length >= 3;
+  return (
+    <form
+      className="max-w-sm mx-auto mt-10 pt-8 border-t border-white/10"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) create.mutate({ name: name.trim(), tagline: tagline.trim() || undefined, primaryColor: preset.primary, accentColor: preset.accent });
+      }}
+    >
+      <div className="type-label font-medium text-foreground/80 text-center">Create a gym</div>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={50}
+        placeholder="Gym name"
+        aria-label="Gym name"
+        className="mt-5 w-full bg-transparent border border-white/15 px-4 py-3 text-foreground placeholder:text-foreground/40 focus:outline-none focus:border-primary/50"
+      />
+      <input
+        value={tagline}
+        onChange={(e) => setTagline(e.target.value)}
+        maxLength={120}
+        placeholder="Tagline (optional)"
+        aria-label="Tagline"
+        className="mt-3 w-full bg-transparent border border-white/15 px-4 py-3 text-foreground placeholder:text-foreground/40 focus:outline-none focus:border-primary/50"
+      />
+      <div className="mt-4 flex items-center justify-center gap-3" role="radiogroup" aria-label="Gym colour">
+        {GYM_COLOR_PRESETS.map((p, i) => (
+          <button
+            key={p.label}
+            type="button"
+            role="radio"
+            aria-checked={color === i}
+            aria-label={p.label}
+            onClick={() => setColor(i)}
+            className="w-8 h-8 rounded-full border-2"
+            style={{ background: p.primary, borderColor: color === i ? "#fff" : "transparent" }}
+          />
+        ))}
+      </div>
+      {err && (
+        <div role="alert" className="mt-3 type-label font-medium text-destructive text-center">
+          {err}
+        </div>
+      )}
+      <button
+        type="submit"
+        disabled={create.isPending || !ready}
+        className="mt-4 w-full border border-primary/50 text-primary py-3 type-label font-medium hover:bg-primary/10 disabled:opacity-40"
+      >
+        {create.isPending ? "Creating…" : "Create gym"}
       </button>
     </form>
   );
@@ -275,7 +353,10 @@ export default function GymPage() {
           ) : isError ? (
             <div className="text-center text-destructive text-xs pt-12">Couldn't load your gym.</div>
           ) : !gym ? (
-            <JoinForm />
+            <>
+              <JoinForm />
+              <CreateGymForm />
+            </>
           ) : (
             <>
               <div
