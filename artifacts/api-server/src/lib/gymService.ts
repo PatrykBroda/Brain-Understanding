@@ -1,12 +1,12 @@
 import {
   db,
-  gymsTable,
+  gymClubsTable,
   fightersTable,
   usersTable,
   weeklyPlansTable,
   weeklyPlanItemCompletionsTable,
   dailyCheckinsTable,
-  type Gym,
+  type GymClub,
 } from "@workspace/db";
 import { and, count, countDistinct, eq, gte, inArray } from "drizzle-orm";
 import {
@@ -44,7 +44,7 @@ export type GymBrand = Pick<
   "id" | "name" | "tagline" | "primaryColor" | "accentColor" | "onPrimary" | "hasLogo" | "logoVersion"
 >;
 
-export function toBrand(g: Gym): GymBrand {
+export function toBrand(g: GymClub): GymBrand {
   return {
     id: g.id,
     name: g.name,
@@ -67,11 +67,11 @@ export async function isSiteAdmin(userId: string): Promise<boolean> {
   return !!u?.a;
 }
 
-export async function canManageGym(gym: Gym, userId: string): Promise<boolean> {
+export async function canManageGym(gym: GymClub, userId: string): Promise<boolean> {
   return gym.ownerUserId === userId || (await isSiteAdmin(userId));
 }
 
-export async function toDTO(g: Gym, viewerUserId: string): Promise<GymDTO> {
+export async function toDTO(g: GymClub, viewerUserId: string): Promise<GymDTO> {
   const canManage = await canManageGym(g, viewerUserId);
   return {
     ...toBrand(g),
@@ -83,9 +83,9 @@ export async function toDTO(g: Gym, viewerUserId: string): Promise<GymDTO> {
   };
 }
 
-export async function findGymByCode(code: string): Promise<Gym | null> {
+export async function findGymByCode(code: string): Promise<GymClub | null> {
   if (!code) return null;
-  const [g] = await db.select().from(gymsTable).where(and(eq(gymsTable.code, code), eq(gymsTable.active, true))).limit(1);
+  const [g] = await db.select().from(gymClubsTable).where(and(eq(gymClubsTable.code, code), eq(gymClubsTable.active, true))).limit(1);
   return g ?? null;
 }
 
@@ -93,16 +93,16 @@ export async function findGymByCode(code: string): Promise<Gym | null> {
 export async function freshCode(prefix = ""): Promise<string> {
   for (let i = 0; i < 50; i++) {
     const c = generateGymCode(prefix);
-    const [hit] = await db.select({ id: gymsTable.id }).from(gymsTable).where(eq(gymsTable.code, c)).limit(1);
+    const [hit] = await db.select({ id: gymClubsTable.id }).from(gymClubsTable).where(eq(gymClubsTable.code, c)).limit(1);
     if (!hit) return c;
   }
   throw new Error("could not generate a unique gym code");
 }
 
 export function validateBranding(body: Record<string, unknown>):
-  | { ok: true; patch: Partial<Pick<Gym, "name" | "tagline" | "location" | "primaryColor" | "accentColor">> }
+  | { ok: true; patch: Partial<Pick<GymClub, "name" | "tagline" | "location" | "primaryColor" | "accentColor">> }
   | { ok: false; error: string } {
-  const patch: Partial<Pick<Gym, "name" | "tagline" | "location" | "primaryColor" | "accentColor">> = {};
+  const patch: Partial<Pick<GymClub, "name" | "tagline" | "location" | "primaryColor" | "accentColor">> = {};
   if (body.name !== undefined) {
     if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 80) return { ok: false, error: "name must be 1-80 chars" };
     patch.name = body.name.trim();

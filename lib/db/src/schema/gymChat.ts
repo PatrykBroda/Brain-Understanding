@@ -1,5 +1,5 @@
 import { pgTable, serial, integer, text, timestamp, index } from "drizzle-orm/pg-core";
-import { gymsTable } from "./gyms";
+import { gymClubsTable } from "./gymClubs";
 import { fightersTable } from "./fighters";
 
 /**
@@ -10,7 +10,7 @@ export const gymChatMessagesTable = pgTable(
   "gym_chat_messages",
   {
     id: serial("id").primaryKey(),
-    gymId: integer("gym_id").notNull().references(() => gymsTable.id, { onDelete: "cascade" }),
+    gymId: integer("gym_id").notNull().references(() => gymClubsTable.id, { onDelete: "cascade" }),
     fighterId: integer("fighter_id").notNull().references(() => fightersTable.id, { onDelete: "cascade" }),
     text: text("text").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

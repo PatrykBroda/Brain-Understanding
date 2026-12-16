@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, timestamp, jsonb, index } from "drizzle-orm/pg-core";
 import { fightersTable } from "./fighters";
 
 // One piece of evidence backing an observation. `type` is open text so future
@@ -52,7 +52,7 @@ export const athleteFactsTable = pgTable("athlete_facts", {
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date()),
-});
+}, (t) => [index("athlete_facts_fighter_status_idx").on(t.fighterId, t.status)]);
 
 export type AthleteFact = typeof athleteFactsTable.$inferSelect;
 export type FactCategory = (typeof FACT_CATEGORIES)[number];

@@ -10,7 +10,7 @@ import {
   db,
   usersTable,
   fightersTable,
-  gymsTable,
+  gymClubsTable,
   weeklyPlansTable,
   weeklyPlanItemCompletionsTable,
   dailyCheckinsTable,
@@ -79,7 +79,7 @@ afterAll(async () => {
 // 1x1 PNG
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-describe("gyms", () => {
+describe("gym_clubs", () => {
   let admin: U, a: U, b: U, c: U, outsider: U;
   let gymId: number;
   let code: string;
@@ -255,7 +255,7 @@ describe("gyms", () => {
     expect(o!.gymId).toBeNull();
     expect(o!.gym).toBe("Some Other Gym");
     await db.update(fightersTable).set({ gymId: null }).where(eq(fightersTable.gymId, first.gym.id));
-    await db.delete(gymsTable).where(eq(gymsTable.id, first.gym.id));
+    await db.delete(gymClubsTable).where(eq(gymClubsTable.id, first.gym.id));
   });
 });
 
@@ -325,7 +325,7 @@ describe("gym chat", () => {
 
   it("rate limit: 1/sec, then 30/min", async () => {
     const u = await mk("Spam");
-    await call(u, "POST", "/api/gym/join", { code: (await db.select().from(gymsTable).where(eq(gymsTable.id, gymA)))[0]!.code });
+    await call(u, "POST", "/api/gym/join", { code: (await db.select().from(gymClubsTable).where(eq(gymClubsTable.id, gymA)))[0]!.code });
     expect((await call(u, "POST", "/api/gym/chat", { text: "1" })).status).toBe(201);
     const fast = await call(u, "POST", "/api/gym/chat", { text: "2" });
     expect(fast.status).toBe(429);

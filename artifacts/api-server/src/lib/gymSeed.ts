@@ -3,7 +3,7 @@
  * It only (a) creates the gym if missing and (b) links fighters whose LEGACY free-text `gym` clearly
  * names this gym and who are not in any gym yet (exact normalised match on `matchNames`).
  */
-import { db, gymsTable, fightersTable, type Gym } from "@workspace/db";
+import { db, gymClubsTable, fightersTable, type GymClub } from "@workspace/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { freshCode } from "./gymService";
 
@@ -38,14 +38,14 @@ export const CARLSON_GRACIE_THALANG: GymSeed = {
   ],
 };
 
-export async function seedGym(seed: GymSeed): Promise<{ gym: Gym; created: boolean; linked: number }> {
-  const [existing] = await db.select().from(gymsTable).where(eq(gymsTable.slug, seed.slug)).limit(1);
+export async function seedGym(seed: GymSeed): Promise<{ gym: GymClub; created: boolean; linked: number }> {
+  const [existing] = await db.select().from(gymClubsTable).where(eq(gymClubsTable.slug, seed.slug)).limit(1);
   let gym = existing;
   let created = false;
   if (!gym) {
     const code = await freshCode();
     const [row] = await db
-      .insert(gymsTable)
+      .insert(gymClubsTable)
       .values({
         name: seed.name,
         slug: seed.slug,

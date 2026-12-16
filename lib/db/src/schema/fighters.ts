@@ -2,7 +2,7 @@ import { pgTable, serial, text, integer, boolean, timestamp, date, jsonb, type A
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
-import { gymsTable } from "./gyms";
+import { gymClubsTable } from "./gymClubs";
 
 export const fightersTable = pgTable("fighters", {
   id: serial("id").primaryKey(),
@@ -25,7 +25,7 @@ export const fightersTable = pgTable("fighters", {
   gym: text("gym").notNull().default(""),
   // Real gym membership (one gym per fighter). Set by joining with a gym code; null = none.
   // Server-managed only: omitted from the insert/update schemas.
-  gymId: integer("gym_id").references((): AnyPgColumn => gymsTable.id, { onDelete: "set null" }),
+  gymId: integer("gym_id").references((): AnyPgColumn => gymClubsTable.id, { onDelete: "set null" }),
   gymJoinedAt: timestamp("gym_joined_at", { withTimezone: true }),
   // Opt-out of the gym leaderboard (default: shown, by display name + counts only).
   gymLeaderboardVisible: boolean("gym_leaderboard_visible").notNull().default(true),

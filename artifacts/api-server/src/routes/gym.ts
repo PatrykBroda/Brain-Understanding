@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request } from "express";
-import { db, gymsTable, fightersTable, usersTable, gymChatMessagesTable, type Gym } from "@workspace/db";
+import { db, gymClubsTable, fightersTable, usersTable, gymChatMessagesTable, type GymClub } from "@workspace/db";
 import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { getUserFighter } from "../middlewares/authMiddleware";
 import { rateLimitCheck } from "./auth";
@@ -38,16 +38,16 @@ export function cleanChatText(raw: unknown): string {
   return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\r\n?/g, "\n").trim();
 }
 
-async function loadGym(id: number): Promise<Gym | null> {
+async function loadGym(id: number): Promise<GymClub | null> {
   if (!Number.isInteger(id) || id <= 0) return null;
-  const [g] = await db.select().from(gymsTable).where(eq(gymsTable.id, id)).limit(1);
+  const [g] = await db.select().from(gymClubsTable).where(eq(gymClubsTable.id, id)).limit(1);
   return g ?? null;
 }
 
 /** The viewer's own gym (as a fighter), or null. */
 async function myGym(req: Request) {
   const fighter = await getUserFighter(req);
-  if (!fighter?.gymId) return { fighter, gym: null as Gym | null };
+  if (!fighter?.gymId) return { fighter, gym: null as GymClub | null };
   return { fighter, gym: await loadGym(fighter.gymId) };
 }
 
@@ -134,7 +134,7 @@ router.get("/gym/leaderboard", async (req, res) => {
 });
 
 
-// ── Gym chat: members only, plain text, polled ──────────────────────────────
+// ── GymClub chat: members only, plain text, polled ──────────────────────────────
 
 type ChatRow = { id: number; text: string; createdAt: Date; fighterId: number; name: string };
 const chatDTO = (r: ChatRow, myFighterId: number | null) => ({
@@ -260,7 +260,7 @@ router.get("/gyms/:id/logo", async (req, res) => {
 
 // ── Management: gym owner or site admin ─────────────────────────────────────
 
-async function managed(req: Request, res: import("express").Response): Promise<Gym | null> {
+async function managed(req: Request, res: import("express").Response): Promise<GymClub | null> {
   const gym = await loadGym(Number(req.params.id));
   // 404 (not 403) for non-managers so gym ids can't be probed.
   if (!gym || !(await canManageGym(gym, req.userId!))) {
@@ -291,14 +291,14 @@ router.post("/gyms", async (req, res) => {
     res.status(400).json({ error: "name must contain letters or numbers" });
     return;
   }
-  const [dupe] = await db.select({ id: gymsTable.id }).from(gymsTable).where(eq(gymsTable.slug, slug)).limit(1);
+  const [dupe] = await db.select({ id: gymClubsTable.id }).from(gymClubsTable).where(eq(gymClubsTable.slug, slug)).limit(1);
   if (dupe) {
     res.status(409).json({ error: "A gym with that name already exists." });
     return;
   }
   const code = await freshCode();
   const [created] = await db
-    .insert(gymsTable)
+    .insert(gymClubsTable)
     .values({ ...v.patch, name: v.patch.name, slug, code, ownerUserId: req.userId! })
     .returning();
   res.status(201).json({ gym: await toDTO(created!, req.userId!) });
@@ -324,7 +324,7 @@ router.patch("/gyms/:id", async (req, res) => {
     res.json({ gym: await toDTO(gym, req.userId!) });
     return;
   }
-  const [updated] = await db.update(gymsTable).set(patch).where(eq(gymsTable.id, gym.id)).returning();
+  const [updated] = await db.update(gymClubsTable).set(patch).where(eq(gymClubsTable.id, gym.id)).returning();
   // Members' legacy free-text mirrors the gym name: keep it in step on a rename.
   if (patch.name && patch.name !== gym.name) {
     await db
@@ -340,7 +340,7 @@ router.post("/gyms/:id/rotate-code", async (req, res) => {
   const gym = await managed(req, res);
   if (!gym) return;
   const code = await freshCode();
-  const [updated] = await db.update(gymsTable).set({ code }).where(eq(gymsTable.id, gym.id)).returning();
+  const [updated] = await db.update(gymClubsTable).set({ code }).where(eq(gymClubsTable.id, gym.id)).returning();
   res.json({ gym: await toDTO(updated!, req.userId!), codeDisplay: formatGymCode(code) });
 });
 
@@ -369,9 +369,9 @@ router.post("/gyms/:id/logo", async (req, res) => {
     return;
   }
   const [updated] = await db
-    .update(gymsTable)
+    .update(gymClubsTable)
     .set({ logoMime: resolved.mime, logoBase64: body.dataBase64, logoUpdatedAt: new Date() })
-    .where(eq(gymsTable.id, gym.id))
+    .where(eq(gymClubsTable.id, gym.id))
     .returning();
   res.json({ gym: await toDTO(updated!, req.userId!) });
 });
@@ -381,9 +381,9 @@ router.delete("/gyms/:id/logo", async (req, res) => {
   const gym = await managed(req, res);
   if (!gym) return;
   const [updated] = await db
-    .update(gymsTable)
+    .update(gymClubsTable)
     .set({ logoMime: null, logoBase64: null, logoUpdatedAt: null })
-    .where(eq(gymsTable.id, gym.id))
+    .where(eq(gymClubsTable.id, gym.id))
     .returning();
   res.json({ gym: await toDTO(updated!, req.userId!) });
 });
@@ -405,7 +405,7 @@ router.post("/gyms/:id/owner", async (req, res) => {
     res.status(404).json({ error: "no user with that email" });
     return;
   }
-  const [updated] = await db.update(gymsTable).set({ ownerUserId: u.id }).where(eq(gymsTable.id, gym.id)).returning();
+  const [updated] = await db.update(gymClubsTable).set({ ownerUserId: u.id }).where(eq(gymClubsTable.id, gym.id)).returning();
   res.json({ gym: await toDTO(updated!, req.userId!) });
 });
 

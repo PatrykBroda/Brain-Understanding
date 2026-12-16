@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, timestamp, jsonb, real } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, timestamp, jsonb, real, index } from "drizzle-orm/pg-core";
 import { fightersTable } from "./fighters";
 import { competitionsTable } from "./competitions";
 
@@ -244,6 +244,6 @@ export const videoAnalysesTable = pgTable("video_analyses", {
   poseTrack: jsonb("pose_track").$type<PoseTrack | null>(),
   durationSec: real("duration_sec").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("video_analyses_fighter_created_idx").on(t.fighterId, t.createdAt)]);
 
 export type VideoAnalysis = typeof videoAnalysesTable.$inferSelect;

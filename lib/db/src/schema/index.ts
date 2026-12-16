@@ -1,5 +1,5 @@
 export * from "./users";
-export * from "./gyms";
+export * from "./gymClubs";
 export * from "./gymChat";
 export * from "./fighters";
 export * from "./conversations";
@@ -26,3 +26,5 @@ export * from "./password_reset_tokens";
 export * from "./push";
 
 export * from "./injury_logs";
+
+export * from "./junior";

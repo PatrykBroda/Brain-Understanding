@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import {
   db,
   fightersTable,
-  gymsTable,
+  gymClubsTable,
   heroImagesTable,
   insertFighterSchema,
   updateFighterSchema,
@@ -60,11 +60,11 @@ async function respondFighter(row: Fighter, opts: { personalityChanged?: boolean
       log.warn({ err }, "archetype derivation failed");
     }
   }
-  // Gym branding for the fighter card (null when not in a gym). Branding only: never the join code.
+  // GymClub branding for the fighter card (null when not in a gym). Branding only: never the join code.
   let gymBrand: GymBrand | null = null;
   if (current.gymId != null) {
     try {
-      const [g] = await db.select().from(gymsTable).where(eq(gymsTable.id, current.gymId)).limit(1);
+      const [g] = await db.select().from(gymClubsTable).where(eq(gymClubsTable.id, current.gymId)).limit(1);
       gymBrand = g ? toBrand(g) : null;
     } catch (err) {
       log.warn({ err }, "gym brand lookup failed");

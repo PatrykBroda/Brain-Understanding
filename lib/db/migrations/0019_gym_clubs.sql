@@ -1,6 +1,6 @@
 -- Gyms (Dec 2026). Additive + idempotent: safe to run twice, no data is changed or dropped.
 -- Legacy fighters.gym (free text) is untouched; gym_id is the new real membership link.
-CREATE TABLE IF NOT EXISTS "gyms" (
+CREATE TABLE IF NOT EXISTS "gym_clubs" (
   "id" serial PRIMARY KEY,
   "name" text NOT NULL,
   "slug" text NOT NULL,
@@ -18,11 +18,11 @@ CREATE TABLE IF NOT EXISTS "gyms" (
   "updated_at" timestamptz NOT NULL DEFAULT now()
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "gyms_slug_unique" ON "gyms" ("slug");
+CREATE UNIQUE INDEX IF NOT EXISTS "gym_clubs_slug_unique" ON "gym_clubs" ("slug");
 --> statement-breakpoint
-CREATE UNIQUE INDEX IF NOT EXISTS "gyms_code_unique" ON "gyms" ("code");
+CREATE UNIQUE INDEX IF NOT EXISTS "gym_clubs_code_unique" ON "gym_clubs" ("code");
 --> statement-breakpoint
-ALTER TABLE "fighters" ADD COLUMN IF NOT EXISTS "gym_id" integer REFERENCES "gyms"("id") ON DELETE SET NULL;
+ALTER TABLE "fighters" ADD COLUMN IF NOT EXISTS "gym_id" integer REFERENCES "gym_clubs"("id") ON DELETE SET NULL;
 --> statement-breakpoint
 ALTER TABLE "fighters" ADD COLUMN IF NOT EXISTS "gym_joined_at" timestamptz;
 --> statement-breakpoint

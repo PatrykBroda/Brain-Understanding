@@ -9,8 +9,8 @@ import { usersTable } from "./users";
  * autoscale instances with ephemeral disks. `logoUpdatedAt` is the cache-buster; null = no logo
  * (clients then render the text wordmark built from `name`).
  */
-export const gymsTable = pgTable(
-  "gyms",
+export const gymClubsTable = pgTable(
+  "gym_clubs",
   {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -37,10 +37,10 @@ export const gymsTable = pgTable(
     .$onUpdate(() => new Date()),
   },
   (t) => ({
-    slugUq: uniqueIndex("gyms_slug_unique").on(t.slug),
-    codeUq: uniqueIndex("gyms_code_unique").on(t.code),
+    slugUq: uniqueIndex("gym_clubs_slug_unique").on(t.slug),
+    codeUq: uniqueIndex("gym_clubs_code_unique").on(t.code),
   }),
 );
 
-export type Gym = typeof gymsTable.$inferSelect;
+export type GymClub = typeof gymClubsTable.$inferSelect;
 export type GymMemberCount = { gymId: number; members: number };

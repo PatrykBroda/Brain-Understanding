@@ -1,7 +1,7 @@
 -- Gym chat (Dec 2026). Additive + idempotent: one new table, nothing existing is changed.
 CREATE TABLE IF NOT EXISTS "gym_chat_messages" (
   "id" serial PRIMARY KEY,
-  "gym_id" integer NOT NULL REFERENCES "gyms"("id") ON DELETE CASCADE,
+  "gym_id" integer NOT NULL REFERENCES "gym_clubs"("id") ON DELETE CASCADE,
   "fighter_id" integer NOT NULL REFERENCES "fighters"("id") ON DELETE CASCADE,
   "text" text NOT NULL,
   "created_at" timestamptz NOT NULL DEFAULT now()

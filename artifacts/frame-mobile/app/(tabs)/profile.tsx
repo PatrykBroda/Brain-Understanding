@@ -39,6 +39,7 @@ import { Belt } from "@/components/Belt";
 import { VoiceSettings } from "@/components/SpeakButton";
 import { DailyReminderSettings, PushSettings, WeeklyRecapSettings } from "@/components/DailyCheckIn";
 import { ProfileEditModal } from "@/components/ProfileEditModal";
+import { AddRoleSection } from "@/components/junior/AddRoleSection";
 import { AnswersSection } from "@/components/AnswersSection";
 import { FactConfidence } from "@/components/FactConfidence";
 import { dismissProps } from "@/components/FormScroll";
@@ -989,6 +990,9 @@ export default function ProfileScreen() {
               <Feather name="external-link" size={13} color={ACCENT} />
             </Pressable>
             {email ? <Text style={s.emailText}>{email}</Text> : null}
+            <View style={s.roleSectionWrap}>
+              <AddRoleSection />
+            </View>
             <Pressable
               style={({ pressed }) => [
                 s.signOutBtn,
@@ -1308,6 +1312,12 @@ const s = StyleSheet.create({
   withdrawAiText: {
     ...label,
     color: TEXT_SECONDARY,
+  },
+  roleSectionWrap: {
+    marginTop: 20,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#2a2a2a",
   },
   signOutBtn: {
     flexDirection: "row",
