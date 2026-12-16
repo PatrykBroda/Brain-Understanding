@@ -10,7 +10,6 @@ import { freshCode } from "./gymService";
 export type GymSeed = {
   name: string;
   slug: string;
-  codePrefix: string;
   tagline: string;
   location: string;
   primaryColor: string;
@@ -27,7 +26,6 @@ export type GymSeed = {
 export const CARLSON_GRACIE_THALANG: GymSeed = {
   name: "Carlson Gracie Thalang Phuket",
   slug: "carlson-gracie-thalang-phuket",
-  codePrefix: "CGTP",
   tagline: "Carlson Gracie Jiu-Jitsu · Thalang, Phuket",
   location: "Thalang, Phuket, Thailand",
   primaryColor: "#D93A2B",
@@ -45,7 +43,7 @@ export async function seedGym(seed: GymSeed): Promise<{ gym: Gym; created: boole
   let gym = existing;
   let created = false;
   if (!gym) {
-    const code = await freshCode(seed.codePrefix);
+    const code = await freshCode();
     const [row] = await db
       .insert(gymsTable)
       .values({

@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ChevronLeft, Copy, Check } from "lucide-react";
-import { useGym, useGymActions, useLeaderboard } from "@/hooks/use-gym";
+import { useGym, useGymActions, useGymChat, useLeaderboard } from "@/hooks/use-gym";
 import { GymWordmark } from "@/components/gym-wordmark";
-import { GymError, type Gym } from "@/lib/gym";
+import { GymError, cleanCodeInput, formatCode, type Gym } from "@/lib/gym";
 
 function JoinForm() {
   const { join } = useGymActions();
@@ -14,7 +14,7 @@ function JoinForm() {
       className="max-w-sm mx-auto text-center"
       onSubmit={(e) => {
         e.preventDefault();
-        if (code.trim()) join.mutate(code.trim());
+        if (code.length === 6) join.mutate(code);
       }}
     >
       <div className="type-label font-medium text-foreground/80">Join your gym</div>
@@ -23,13 +23,15 @@ function JoinForm() {
       </p>
       <input
         value={code}
-        onChange={(e) => setCode(e.target.value)}
-        placeholder="Gym code"
-        autoCapitalize="characters"
+        onChange={(e) => setCode(cleanCodeInput(e.target.value))}
+        placeholder="6-digit code"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={7}
         autoCorrect="off"
         spellCheck={false}
         aria-label="Gym code"
-        className="mt-6 w-full bg-transparent border border-white/15 px-4 py-3 text-center tracking-[0.25em] uppercase text-foreground placeholder:text-foreground/40 placeholder:tracking-normal focus:outline-none focus:border-primary/50"
+        className="mt-6 w-full bg-transparent border border-white/15 px-4 py-3 text-center tracking-[0.25em] text-foreground placeholder:text-foreground/40 placeholder:tracking-normal focus:outline-none focus:border-primary/50"
       />
       {err && (
         <div role="alert" className="mt-3 type-label font-medium text-destructive">
@@ -38,7 +40,7 @@ function JoinForm() {
       )}
       <button
         type="submit"
-        disabled={join.isPending || !code.trim()}
+        disabled={join.isPending || code.length !== 6}
         className="mt-4 w-full border border-primary/50 text-primary py-3 type-label font-medium hover:bg-primary/10 disabled:opacity-40"
       >
         {join.isPending ? "Joining…" : "Join"}
@@ -49,7 +51,7 @@ function JoinForm() {
 
 function CodeChip({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
-  const shown = code.replace(/(.{4})(?=.)/g, "$1-");
+  const shown = formatCode(code);
   return (
     <button
       type="button"
@@ -65,6 +67,116 @@ function CodeChip({ code }: { code: string }) {
       {shown}
       {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
+  );
+}
+
+function Chat({ gym }: { gym: Gym }) {
+  const chat = useGymChat(true);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendErr, setSendErr] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const listRef = useRef<HTMLDivElement>(null);
+  const count = chat.messages.length;
+
+  useEffect(() => {
+    if (stick.current) endRef.current?.scrollIntoView({ block: "end" });
+  }, [count]);
+
+  const submit = async () => {
+    const t = text.trim();
+    if (!t || sending) return;
+    setSending(true);
+    setSendErr(null);
+    try {
+      await chat.send(t);
+      setText("");
+      stick.current = true;
+    } catch (e) {
+      setSendErr(e instanceof GymError ? e.message : "Couldn't send. Try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <section aria-label="Gym chat" className="mt-10">
+      <div className="type-label font-medium text-foreground/80 mb-3">Gym chat</div>
+      <div
+        ref={listRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        }}
+        className="border border-white/[0.08] h-80 overflow-y-auto px-4 py-3 space-y-3"
+      >
+        {chat.hasMore && (
+          <button type="button" onClick={() => void chat.loadOlder()} className="type-meta text-foreground/60 underline underline-offset-4">
+            Earlier messages
+          </button>
+        )}
+        {!chat.loaded && !chat.error && <div className="text-foreground/75 text-xs text-center py-6">Loading…</div>}
+        {chat.error && !chat.loaded && <div className="text-destructive text-xs text-center py-6">Couldn't load chat.</div>}
+        {chat.loaded && count === 0 && (
+          <div className="text-foreground/75 text-xs text-center py-6">No messages yet. Say oss.</div>
+        )}
+        {chat.messages.map((m) => (
+          <div key={m.id} className={m.author.isMe ? "text-right" : ""}>
+            <div className="type-meta text-foreground/60">
+              {m.author.isMe ? "You" : m.author.name} ·{" "}
+              {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              {(chat.canModerate || m.author.isMe) && (
+                <button
+                  type="button"
+                  aria-label="Delete message"
+                  onClick={() => void chat.remove(m.id).catch(() => undefined)}
+                  className="ml-2 underline underline-offset-4 hover:text-foreground"
+                >
+                  delete
+                </button>
+              )}
+            </div>
+            {/* Plain text only: React escapes it, never use dangerouslySetInnerHTML for chat. */}
+            <div
+              className="inline-block max-w-[85%] mt-1 px-3 py-2 text-left text-[14px] whitespace-pre-wrap break-words"
+              style={m.author.isMe ? { background: gym.primaryColor, color: gym.onPrimary } : { background: "rgba(255,255,255,0.06)" }}
+            >
+              {m.text}
+            </div>
+          </div>
+        ))}
+        <div ref={endRef} />
+      </div>
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={1000}
+          placeholder="Message your gym"
+          aria-label="Message"
+          className="flex-1 min-w-0 bg-transparent border border-white/15 px-3 py-2 text-foreground placeholder:text-foreground/40 focus:outline-none focus:border-primary/50"
+        />
+        <button
+          type="submit"
+          disabled={sending || !text.trim()}
+          className="border border-primary/50 text-primary px-4 type-label font-medium hover:bg-primary/10 disabled:opacity-40"
+        >
+          Send
+        </button>
+      </form>
+      {sendErr && (
+        <div role="alert" className="mt-2 type-meta text-destructive">
+          {sendErr}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -182,12 +294,14 @@ export default function GymPage() {
                 </div>
               </div>
 
-              {gym.canManage && gym.code && (
+              {gym.code && (
                 <div className="mt-5">
-                  <div className="type-meta text-foreground/70 mb-2">Join code (share it with your members)</div>
+                  <div className="type-meta text-foreground/70 mb-2">Gym code (share it with training partners)</div>
                   <CodeChip code={gym.code} />
                 </div>
               )}
+
+              <Chat gym={gym} />
 
               <Board gym={gym} />
 

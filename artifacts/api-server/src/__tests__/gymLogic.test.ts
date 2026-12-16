@@ -3,6 +3,7 @@ import {
   CODE_LENGTH,
   formatGymCode,
   generateGymCode,
+  isValidGymCode,
   isHexColor,
   normalizeGymCode,
   parseWindow,
@@ -21,23 +22,30 @@ const m = (id: number, name: string, missionsDone: number, checkinDays: number, 
 });
 
 describe("gym codes", () => {
-  it("normalises case, spaces, dashes and junk", () => {
-    expect(normalizeGymCode(" cgtp-7k2m 9q ")).toBe("CGTP7K2M9Q");
+  it("normalises spaces, dashes and junk; non-strings give empty", () => {
+    expect(normalizeGymCode(" 482 917 ")).toBe("482917");
+    expect(normalizeGymCode("482-917")).toBe("482917");
     expect(normalizeGymCode(undefined)).toBe("");
-    expect(normalizeGymCode(42)).toBe("");
+    expect(normalizeGymCode(482917)).toBe("");
   });
-  it("generates prefix + readable alphabet, deterministic with injected rand", () => {
-    const code = generateGymCode("cg-tp!", () => 0);
-    expect(code).toBe("CGTP" + "A".repeat(CODE_LENGTH));
-    const real = generateGymCode("abcd");
-    expect(real).toMatch(/^ABCD[A-HJKMNP-Z2-9]{8}$/);
-    expect(real.slice(4)).not.toMatch(/[01OIL]/);
+  it("accepts exactly six digits", () => {
+    expect(isValidGymCode("482917")).toBe(true);
+    for (const bad of ["", "48291", "4829171", "48291a", "ABCDEF", "48 291", "CGTP7K2M9Q"]) expect(isValidGymCode(bad)).toBe(false);
   });
-  it("formats in groups of four", () => {
-    expect(formatGymCode("CGTP7K2M9QRS")).toBe("CGTP-7K2M-9QRS");
+  it("generates six digits, deterministic with injected rand, never a leading zero", () => {
+    expect(generateGymCode("", () => 123456)).toBe("123456");
+    expect(CODE_LENGTH).toBe(6);
+    for (let i = 0; i < 500; i++) {
+      const c = generateGymCode();
+      expect(c).toMatch(/^[1-9]\d{5}$/);
+    }
   });
-  it("two generated codes differ", () => {
-    expect(generateGymCode("x")).not.toBe(generateGymCode("x"));
+  it("formats as 3+3", () => {
+    expect(formatGymCode("482917")).toBe("482 917");
+  });
+  it("codes are spread out", () => {
+    const set = new Set(Array.from({ length: 200 }, () => generateGymCode()));
+    expect(set.size).toBeGreaterThan(190);
   });
 });
 

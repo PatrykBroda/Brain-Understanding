@@ -1,10 +1,10 @@
 import { Router, type IRouter, type Request } from "express";
-import { db, gymsTable, fightersTable, usersTable, type Gym } from "@workspace/db";
-import { and, eq, sql } from "drizzle-orm";
+import { db, gymsTable, fightersTable, usersTable, gymChatMessagesTable, type Gym } from "@workspace/db";
+import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { getUserFighter } from "../middlewares/authMiddleware";
 import { rateLimitCheck } from "./auth";
 import { resolveUploadMime, sniffMime } from "../lib/uploadMime";
-import { normalizeGymCode, parseWindow, slugify, formatGymCode } from "../lib/gymLogic";
+import { isValidGymCode, normalizeGymCode, parseWindow, slugify, formatGymCode } from "../lib/gymLogic";
 import {
   canManageGym,
   findGymByCode,
@@ -24,6 +24,19 @@ const router: IRouter = Router();
 
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 const joinStore = new Map<string, { count: number; resetAt: number }>();
+const chatSecStore = new Map<string, { count: number; resetAt: number }>();
+const chatMinStore = new Map<string, { count: number; resetAt: number }>();
+
+export const CHAT_MAX_CHARS = 1000;
+const CHAT_PAGE_DEFAULT = 50;
+const CHAT_PAGE_MAX = 100;
+
+/** Plain text only: strips control characters (keeps newline and tab) and trims. HTML is stored as-is; clients must render it as text. */
+export function cleanChatText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  // eslint-disable-next-line no-control-regex
+  return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\r\n?/g, "\n").trim();
+}
 
 async function loadGym(id: number): Promise<Gym | null> {
   if (!Number.isInteger(id) || id <= 0) return null;
@@ -51,8 +64,8 @@ router.post("/gym/join", async (req, res) => {
     return;
   }
   const code = normalizeGymCode((req.body as { code?: unknown } | undefined)?.code);
-  if (code.length < 6 || code.length > 20) {
-    res.status(400).json({ error: "Enter the gym code.", code: "INVALID_CODE" });
+  if (!isValidGymCode(code)) {
+    res.status(400).json({ error: "Enter the 6-digit gym code.", code: "INVALID_CODE" });
     return;
   }
   const fighter = await getUserFighter(req);
@@ -120,6 +133,113 @@ router.get("/gym/leaderboard", async (req, res) => {
   res.json({ gym: toBrand(gym), ...board });
 });
 
+
+// ── Gym chat: members only, plain text, polled ──────────────────────────────
+
+type ChatRow = { id: number; text: string; createdAt: Date; fighterId: number; name: string };
+const chatDTO = (r: ChatRow, myFighterId: number | null) => ({
+  id: r.id,
+  text: r.text,
+  createdAt: r.createdAt.toISOString(),
+  // Display name only: never email, weight, DOB.
+  author: { name: r.name.trim() || "Fighter", isMe: r.fighterId === myFighterId },
+});
+
+function intParam(v: unknown): number | null {
+  if (typeof v !== "string" || !/^\d{1,10}$/.test(v)) return null;
+  // ids are int4 serials: clamp so a huge cursor can't make Postgres throw out-of-range.
+  return Math.min(Number(v), 2147483647);
+}
+
+const chatSelect = {
+  id: gymChatMessagesTable.id,
+  text: gymChatMessagesTable.text,
+  createdAt: gymChatMessagesTable.createdAt,
+  fighterId: gymChatMessagesTable.fighterId,
+  name: fightersTable.name,
+};
+
+// GET /gym/chat?after=<id>  → messages newer than id, oldest first (poll)
+//               ?before=<id>&limit=n → older page, oldest first
+//               (neither) → the latest page, oldest first. `hasMore` = older messages exist.
+router.get("/gym/chat", async (req, res) => {
+  const { fighter, gym } = await myGym(req);
+  if (!fighter || !gym) {
+    res.status(404).json({ error: "Join a gym first.", code: "NO_GYM" });
+    return;
+  }
+  const after = intParam(req.query.after);
+  const before = intParam(req.query.before);
+  const limit = Math.min(intParam(req.query.limit) || CHAT_PAGE_DEFAULT, CHAT_PAGE_MAX);
+  const base = db
+    .select(chatSelect)
+    .from(gymChatMessagesTable)
+    .innerJoin(fightersTable, eq(fightersTable.id, gymChatMessagesTable.fighterId));
+  let rows: ChatRow[];
+  let hasMore = false;
+  if (after != null) {
+    rows = await base
+      .where(and(eq(gymChatMessagesTable.gymId, gym.id), gt(gymChatMessagesTable.id, after)))
+      .orderBy(asc(gymChatMessagesTable.id))
+      .limit(limit);
+  } else {
+    const cond = before != null
+      ? and(eq(gymChatMessagesTable.gymId, gym.id), lt(gymChatMessagesTable.id, before))
+      : eq(gymChatMessagesTable.gymId, gym.id);
+    const page = await base.where(cond).orderBy(desc(gymChatMessagesTable.id)).limit(limit + 1);
+    hasMore = page.length > limit;
+    rows = page.slice(0, limit).reverse();
+  }
+  res.json({ messages: rows.map((r) => chatDTO(r, fighter.id)), hasMore, canModerate: await canManageGym(gym, req.userId!) });
+});
+
+// POST /gym/chat { text }
+router.post("/gym/chat", async (req, res) => {
+  const { fighter, gym } = await myGym(req);
+  if (!fighter || !gym) {
+    res.status(404).json({ error: "Join a gym first.", code: "NO_GYM" });
+    return;
+  }
+  const text = cleanChatText((req.body as { text?: unknown } | undefined)?.text);
+  if (!text) {
+    res.status(400).json({ error: "Message is empty.", code: "EMPTY" });
+    return;
+  }
+  if (text.length > CHAT_MAX_CHARS) {
+    res.status(400).json({ error: `Message is too long (max ${CHAT_MAX_CHARS} characters).`, code: "TOO_LONG" });
+    return;
+  }
+  if (
+    !rateLimitCheck(`gymchat-s:${req.userId}`, 1, 1000, chatSecStore) ||
+    !rateLimitCheck(`gymchat-m:${req.userId}`, 30, 60_000, chatMinStore)
+  ) {
+    res.setHeader("Retry-After", "2");
+    res.status(429).json({ error: "You're sending messages too fast.", code: "RATE_LIMITED" });
+    return;
+  }
+  const [row] = await db.insert(gymChatMessagesTable).values({ gymId: gym.id, fighterId: fighter.id, text }).returning();
+  res.status(201).json({ message: chatDTO({ ...row!, name: fighter.name }, fighter.id) });
+});
+
+// DELETE /gym/chat/:id — the gym owner or a site admin (moderation), or the author
+router.delete("/gym/chat/:id", async (req, res) => {
+  const id = intParam(req.params.id);
+  const [msg] = id == null ? [] : await db.select().from(gymChatMessagesTable).where(eq(gymChatMessagesTable.id, id)).limit(1);
+  const gym = msg ? await loadGym(msg.gymId) : null;
+  if (!msg || !gym) {
+    res.status(404).json({ error: "message not found" });
+    return;
+  }
+  const fighter = await getUserFighter(req);
+  const isAuthor = !!fighter && fighter.id === msg.fighterId && fighter.gymId === gym.id;
+  if (!isAuthor && !(await canManageGym(gym, req.userId!))) {
+    res.status(404).json({ error: "message not found" });
+    return;
+  }
+  await db.delete(gymChatMessagesTable).where(eq(gymChatMessagesTable.id, msg.id));
+  res.json({ ok: true });
+});
+
 // GET /gyms/:id/logo — members of that gym, its owner, or a site admin
 router.get("/gyms/:id/logo", async (req, res) => {
   const gym = await loadGym(Number(req.params.id));
@@ -176,7 +296,7 @@ router.post("/gyms", async (req, res) => {
     res.status(409).json({ error: "A gym with that name already exists." });
     return;
   }
-  const code = await freshCode(slug.replace(/-/g, "").slice(0, 4));
+  const code = await freshCode();
   const [created] = await db
     .insert(gymsTable)
     .values({ ...v.patch, name: v.patch.name, slug, code, ownerUserId: req.userId! })
@@ -219,7 +339,7 @@ router.patch("/gyms/:id", async (req, res) => {
 router.post("/gyms/:id/rotate-code", async (req, res) => {
   const gym = await managed(req, res);
   if (!gym) return;
-  const code = await freshCode(gym.slug.replace(/-/g, "").slice(0, 4));
+  const code = await freshCode();
   const [updated] = await db.update(gymsTable).set({ code }).where(eq(gymsTable.id, gym.id)).returning();
   res.json({ gym: await toDTO(updated!, req.userId!), codeDisplay: formatGymCode(code) });
 });

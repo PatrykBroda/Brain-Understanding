@@ -3,9 +3,9 @@ import React, { useState } from "react";
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { gymErrorMessage, useGym, useGymActions, useLeaderboard } from "@/hooks/useGym";
+import { gymErrorMessage, useGym, useGymActions, useGymChat, useLeaderboard } from "@/hooks/useGym";
 import { GymWordmark } from "@/components/GymWordmark";
-import { safeColor, type Gym } from "@/lib/gym";
+import { cleanCodeInput, formatCode, safeColor, type Gym } from "@/lib/gym";
 import { FREE_TEXT } from "@/lib/textInputProps";
 import { FONT, TEXT_PRIMARY, TEXT_SECONDARY, caption } from "@/constants/typography";
 
@@ -22,10 +22,11 @@ function JoinForm() {
       </Text>
       <TextInput
         value={code}
-        onChangeText={setCode}
-        placeholder="Gym code"
+        onChangeText={(v) => setCode(cleanCodeInput(v))}
+        placeholder="6-digit code"
         placeholderTextColor="#666"
-        autoCapitalize="characters"
+        keyboardType="number-pad"
+        maxLength={7}
         autoCorrect={false}
         {...FREE_TEXT}
         accessibilityLabel="Gym code"
@@ -33,13 +34,89 @@ function JoinForm() {
       />
       {join.isError ? <Text style={s.err}>{gymErrorMessage(join.error)}</Text> : null}
       <Pressable
-        onPress={() => code.trim() && join.mutate(code.trim())}
-        disabled={join.isPending || !code.trim()}
-        style={[s.primary, (join.isPending || !code.trim()) && { opacity: 0.5 }]}
+        onPress={() => code.length === 6 && join.mutate(code)}
+        disabled={join.isPending || code.length !== 6}
+        style={[s.primary, (join.isPending || code.length !== 6) && { opacity: 0.5 }]}
         accessibilityRole="button"
       >
         {join.isPending ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Join</Text>}
       </Pressable>
+    </View>
+  );
+}
+
+function Chat({ gym }: { gym: Gym }) {
+  const chat = useGymChat(true);
+  const primary = safeColor(gym.primaryColor, "#D93A2B");
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const send = async () => {
+    const t = text.trim();
+    if (!t || sending) return;
+    setSending(true);
+    setErr(null);
+    try {
+      await chat.send(t);
+      setText("");
+    } catch (e) {
+      setErr(gymErrorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  };
+  // Newest at the bottom; show the latest ~40 inline (older ones via "Earlier messages").
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={s.title}>Gym chat</Text>
+      <View style={{ borderColor: "#222", borderWidth: 1, padding: 12, gap: 10, minHeight: 120 }}>
+        {chat.hasMore ? (
+          <Pressable onPress={() => void chat.loadOlder().catch(() => undefined)} accessibilityRole="button">
+            <Text style={[s.rowMeta, { textDecorationLine: "underline" }]}>Earlier messages</Text>
+          </Pressable>
+        ) : null}
+        {!chat.loaded ? (
+          chat.failed ? <Text style={s.err}>Couldn't load chat.</Text> : <ActivityIndicator color={primary} />
+        ) : chat.messages.length === 0 ? (
+          <Text style={s.caption}>No messages yet. Say oss.</Text>
+        ) : (
+          chat.messages.slice(-40).map((m) => (
+            <View key={m.id} style={{ alignItems: m.author.isMe ? "flex-end" : "flex-start" }}>
+              <Text style={s.rowMeta}>
+                {m.author.isMe ? "You" : m.author.name} ·{" "}
+                {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                {chat.canModerate || m.author.isMe ? (
+                  <Text onPress={() => void chat.remove(m.id).catch(() => undefined)} accessibilityRole="button" accessibilityLabel="Delete message" style={{ textDecorationLine: "underline" }}>
+                    {"  delete"}
+                  </Text>
+                ) : null}
+              </Text>
+              {/* React Native <Text> renders plain text: no HTML interpretation. */}
+              <View style={{ backgroundColor: m.author.isMe ? primary : "#161616", paddingHorizontal: 12, paddingVertical: 8, maxWidth: "88%" }}>
+                <Text selectable style={[s.rowText, m.author.isMe && { color: safeColor(gym.onPrimary, "#fff") }]}>{m.text}</Text>
+              </View>
+            </View>
+          ))
+        )}
+      </View>
+      <View style={s.row}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          placeholder="Message your gym"
+          placeholderTextColor="#666"
+          maxLength={1000}
+          onSubmitEditing={() => void send()}
+          returnKeyType="send"
+          {...FREE_TEXT}
+          accessibilityLabel="Message"
+          style={[s.input, { flex: 1, textAlign: "left", letterSpacing: 0, fontSize: 15 }]}
+        />
+        <Pressable onPress={() => void send()} disabled={sending || !text.trim()} accessibilityRole="button" style={[s.primary, { paddingHorizontal: 16 }, (sending || !text.trim()) && { opacity: 0.5 }]}>
+          <Text style={s.primaryText}>Send</Text>
+        </Pressable>
+      </View>
+      {err ? <Text style={s.err}>{err}</Text> : null}
     </View>
   );
 }
@@ -155,14 +232,15 @@ export default function GymScreen() {
                 {gym.memberCount} {gym.memberCount === 1 ? "member" : "members"}
               </Text>
             </View>
-            {gym.canManage && gym.code ? (
+            {gym.code ? (
               <View style={{ gap: 6 }}>
-                <Text style={s.caption}>Join code (share it with your members)</Text>
+                <Text style={s.caption}>Gym code (share it with training partners)</Text>
                 <Text selectable style={s.code}>
-                  {gym.code.replace(/(.{4})(?=.)/g, "$1-")}
+                  {formatCode(gym.code)}
                 </Text>
               </View>
             ) : null}
+            <Chat gym={gym} />
             <Board gym={gym} />
             <Pressable onPress={confirmLeave} disabled={leave.isPending} accessibilityRole="button" style={{ alignSelf: "center", padding: 12 }}>
               <Text style={[s.rowMeta, { textDecorationLine: "underline" }]}>Leave this gym</Text>

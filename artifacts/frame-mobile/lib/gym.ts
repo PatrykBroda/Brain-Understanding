@@ -16,7 +16,7 @@ export type Gym = GymBrand & {
   location: string;
   memberCount: number;
   canManage: boolean;
-  /** Present for the gym owner / site admin only. */
+  /** 6-digit join code. Not secret: any member can see and share it. */
   code?: string;
 };
 
@@ -60,3 +60,16 @@ export function gymLogoSource(
 export function safeColor(c: string | undefined | null, fallback: string): string {
   return typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c) ? c : fallback;
 }
+
+export type ChatMessage = {
+  id: number;
+  text: string;
+  createdAt: string;
+  author: { name: string; isMe: boolean };
+};
+export type ChatPage = { messages: ChatMessage[]; hasMore: boolean; canModerate: boolean };
+
+/** Keep digits only and cap at 6: "482 917" -> "482917". */
+export const cleanCodeInput = (v: string) => v.replace(/\D/g, "").slice(0, 6);
+/** "482917" -> "482 917". */
+export const formatCode = (c: string) => (c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c);

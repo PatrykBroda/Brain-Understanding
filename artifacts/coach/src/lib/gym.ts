@@ -18,7 +18,7 @@ export type Gym = GymBrand & {
   location: string;
   memberCount: number;
   canManage: boolean;
-  /** Present for the gym owner / site admin only. */
+  /** 6-digit join code. Not secret: any member can see and share it. */
   code?: string;
 };
 
@@ -39,6 +39,14 @@ export type Leaderboard = {
   me: { hidden: boolean; rank: number | null; missionsDone: number; checkinDays: number; score: number } | null;
   hiddenCount: number;
 };
+
+export type ChatMessage = {
+  id: number;
+  text: string;
+  createdAt: string;
+  author: { name: string; isMe: boolean };
+};
+export type ChatPage = { messages: ChatMessage[]; hasMore: boolean; canModerate: boolean };
 
 export class GymError extends Error {
   constructor(
@@ -76,6 +84,11 @@ export const gymApi = {
       method: "PATCH",
       body: JSON.stringify({ leaderboardVisible }),
     }),
+  chat: (after?: number) => gymFetch<ChatPage>(`api/gym/chat${after ? `?after=${after}` : ""}`),
+  chatOlder: (before: number) => gymFetch<ChatPage>(`api/gym/chat?before=${before}`),
+  chatSend: (text: string) =>
+    gymFetch<{ message: ChatMessage }>("api/gym/chat", { method: "POST", body: JSON.stringify({ text }) }),
+  chatDelete: (id: number) => gymFetch<{ ok: true }>(`api/gym/chat/${id}`, { method: "DELETE" }),
   leaderboard: (windowDays: 7 | 30) => gymFetch<Leaderboard>(`api/gym/leaderboard?window=${windowDays}`),
 };
 
@@ -90,3 +103,8 @@ export function wordmarkLines(name: string): [string, string] {
   const mid = Math.ceil(words.length / 2);
   return [words.slice(0, mid).join(" ").toUpperCase(), words.slice(mid).join(" ").toUpperCase()];
 }
+
+/** Keep digits only and cap at 6: "482 917" -> "482917". */
+export const cleanCodeInput = (v: string) => v.replace(/\D/g, "").slice(0, 6);
+/** "482917" -> "482 917". */
+export const formatCode = (c: string) => (c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c);

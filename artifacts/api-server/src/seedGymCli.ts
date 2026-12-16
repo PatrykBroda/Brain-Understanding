@@ -9,6 +9,6 @@ import { formatGymCode } from "./lib/gymLogic";
 
 const { gym, created, linked } = await seedGym(CARLSON_GRACIE_THALANG);
 console.log(`${created ? "Created" : "Already exists:"} ${gym.name} (id ${gym.id})`);
-console.log(`Join code: ${formatGymCode(gym.code)}   (type it as ${gym.code}; dashes/spaces/case are ignored)`);
+console.log(`Join code: ${formatGymCode(gym.code)}   (members type ${gym.code}; spaces are ignored)`);
 console.log(`Legacy free-text members linked this run: ${linked}`);
 await pool.end();

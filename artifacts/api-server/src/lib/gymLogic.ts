@@ -4,27 +4,28 @@
  */
 import crypto from "node:crypto";
 
-// No 0/O/1/I/L: codes are read aloud and typed on phones.
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-export const CODE_LENGTH = 8;
+export const CODE_LENGTH = 6;
+const CODE_RE = /^\d{6}$/;
 
-/** Upper-case and drop spaces/dashes/underscores, so "cgtp-7k2m 9q" matches "CGTP7K2M9Q". */
+/** Keep digits only, so "482 917" / "482-917" match "482917". Returns "" for non-strings. */
 export function normalizeGymCode(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  return raw.toUpperCase().replace(/[\s\-_]/g, "");
+  return raw.replace(/[\s\-_]/g, "");
 }
 
-/** Random join code with a short readable prefix (e.g. "CGTP" + 8 chars). */
-export function generateGymCode(prefix = "", rand: (n: number) => number = (n) => crypto.randomInt(n)): string {
-  const cleanPrefix = normalizeGymCode(prefix).replace(/[^A-Z0-9]/g, "").slice(0, 4);
-  let body = "";
-  for (let i = 0; i < CODE_LENGTH; i++) body += CODE_ALPHABET[rand(CODE_ALPHABET.length)];
-  return cleanPrefix + body;
+/** True for exactly six digits (after normalising). */
+export function isValidGymCode(code: string): boolean {
+  return CODE_RE.test(code);
 }
 
-/** Human display: "CGTP-7K2M-9Q3X". */
+/** Random 6-digit join code (100000-999999: no leading zero, so it never loses digits when typed as a number). */
+export function generateGymCode(_prefix = "", rand: (min: number, max: number) => number = (lo, hi) => crypto.randomInt(lo, hi)): string {
+  return String(rand(100000, 1000000));
+}
+
+/** Human display: "482 917". */
 export function formatGymCode(code: string): string {
-  return code.replace(/(.{4})(?=.)/g, "$1-");
+  return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
 }
 
 export function slugify(name: string): string {

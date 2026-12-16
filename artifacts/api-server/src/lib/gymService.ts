@@ -34,7 +34,7 @@ export type GymDTO = {
   memberCount: number;
   /** Viewer can edit branding / rotate the code (gym owner or site admin). */
   canManage: boolean;
-  /** Join code: managers only. */
+  /** Join code (6 digits). Not a secret: printed on the gym wall, any member may see and share it. */
   code?: string;
 };
 
@@ -79,7 +79,7 @@ export async function toDTO(g: Gym, viewerUserId: string): Promise<GymDTO> {
     location: g.location,
     memberCount: await memberCount(g.id),
     canManage,
-    ...(canManage ? { code: g.code } : {}),
+    code: g.code,
   };
 }
 
@@ -89,9 +89,9 @@ export async function findGymByCode(code: string): Promise<Gym | null> {
   return g ?? null;
 }
 
-/** Generate a code that is not in use. Collisions are astronomically unlikely; retry anyway. */
-export async function freshCode(prefix: string): Promise<string> {
-  for (let i = 0; i < 8; i++) {
+/** Generate a 6-digit code that is not in use (the DB unique index is the final guard). */
+export async function freshCode(prefix = ""): Promise<string> {
+  for (let i = 0; i < 50; i++) {
     const c = generateGymCode(prefix);
     const [hit] = await db.select({ id: gymsTable.id }).from(gymsTable).where(eq(gymsTable.code, c)).limit(1);
     if (!hit) return c;
