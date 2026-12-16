@@ -16,6 +16,7 @@ import { sportLabel } from "@/lib/fighter-options";
 import { useAnalyses } from "@/hooks/use-analysis";
 import { useActiveCompetition } from "@/hooks/use-competition";
 import { usePlanner } from "@/hooks/use-planner";
+import { GymWordmark } from "@/components/gym-wordmark";
 
 // ─── Stat cell ───────────────────────────────────────────────────────────────
 function Stat({ label, value }: { label: string; value: string }) {
@@ -208,6 +209,31 @@ export function FighterCard({ fighter }: { fighter: Fighter }) {
           </div>
         </div>
       </div>
+
+      {/* GYM BAND: branding of the joined gym; otherwise a quiet "Join a gym" link */}
+      {fighter.gymBrand ? (
+        <Link
+          href="/gym"
+          aria-label={`${fighter.gymBrand.name} gym page`}
+          className="flex items-center justify-between gap-3 px-4 py-3 border-t border-white/[0.06]"
+          style={{
+            background: `linear-gradient(90deg, ${fighter.gymBrand.primaryColor}, #0a0a0a 160%)`,
+            color: fighter.gymBrand.onPrimary,
+          }}
+        >
+          <GymWordmark gym={fighter.gymBrand} height={30} />
+          <span className="flex items-center gap-1 type-meta opacity-90">
+            Leaderboard <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+          </span>
+        </Link>
+      ) : (
+        <Link
+          href="/gym"
+          className="flex items-center justify-between px-4 py-2.5 border-t border-white/[0.06] type-meta text-foreground/70 hover:text-foreground"
+        >
+          Join a gym with a code <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+        </Link>
+      )}
 
       {uploadError && (
         <div className="px-4 py-2 type-label font-medium text-destructive border-t border-white/[0.06]">

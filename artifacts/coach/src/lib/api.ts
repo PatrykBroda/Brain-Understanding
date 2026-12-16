@@ -39,6 +39,8 @@ export type Fighter = {
   // The four behavioural onboarding answers (question id -> option index); editable from Profile.
   onboardingAnswers?: Record<string, number>;
   timezone?: string;
+  // Gym branding for the card (null/absent when not in a gym). Never includes the join code.
+  gymBrand?: import("./gym").GymBrand | null;
   createdAt: string;
   updatedAt: string;
 };

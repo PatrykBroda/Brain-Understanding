@@ -1,4 +1,6 @@
 export * from "./users";
+export * from "./gymClubs";
+export * from "./gymChat";
 export * from "./fighters";
 export * from "./conversations";
 export * from "./messages";

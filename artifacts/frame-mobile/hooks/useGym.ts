@@ -1,0 +1,107 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import type { ChatMessage, ChatPage, Gym, Leaderboard } from "@/lib/gym";
+
+const KEY = ["gym"];
+
+export function useGym() {
+  const { isSignedIn } = useAuth();
+  return useQuery({
+    queryKey: KEY,
+    queryFn: () => apiGet<{ gym: Gym | null }>("/gym"),
+    enabled: !!isSignedIn,
+    staleTime: 60_000,
+  });
+}
+
+export function useLeaderboard(windowDays: 7 | 30, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, "leaderboard", windowDays],
+    queryFn: () => apiGet<Leaderboard>(`/gym/leaderboard?window=${windowDays}`),
+    enabled,
+  });
+}
+
+export function gymErrorMessage(err: unknown): string {
+  if (err instanceof ApiError && err.message) return err.message;
+  return "Couldn't reach FRAME. Check your connection and try again.";
+}
+
+export function useGymActions() {
+  const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: KEY });
+    void qc.invalidateQueries({ queryKey: ["fighter"] });
+  };
+  return {
+    join: useMutation({ mutationFn: (code: string) => apiPost<{ gym: Gym }>("/gym/join", { code }), onSuccess: refresh }),
+    leave: useMutation({ mutationFn: () => apiPost<{ gym: null }>("/gym/leave"), onSuccess: refresh }),
+    setVisible: useMutation({
+      mutationFn: (leaderboardVisible: boolean) => apiPatch<{ leaderboardVisible: boolean }>("/gym/membership", { leaderboardVisible }),
+      onSuccess: refresh,
+    }),
+  };
+}
+
+/** Gym chat: first load = latest page, then `?after=<lastId>` polls every 4s while mounted. */
+export function useGymChat(enabled: boolean) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [canModerate, setCanModerate] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const lastId = useRef(0);
+
+  const merge = useCallback((incoming: ChatMessage[]) => {
+    if (incoming.length === 0) return;
+    setMessages((prev) => {
+      const seen = new Set(prev.map((m) => m.id));
+      const next = [...prev, ...incoming.filter((m) => !seen.has(m.id))].sort((a, b) => a.id - b.id);
+      lastId.current = next.length ? next[next.length - 1]!.id : 0;
+      return next;
+    });
+  }, []);
+
+  const poll = useCallback(async () => {
+    try {
+      const page = await apiGet<ChatPage>(`/gym/chat${lastId.current ? `?after=${lastId.current}` : ""}`);
+      if (lastId.current === 0) setHasMore(page.hasMore);
+      setCanModerate(page.canModerate);
+      merge(page.messages);
+      setLoaded(true);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [merge]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void poll();
+    const t = setInterval(() => void poll(), 4000);
+    return () => clearInterval(t);
+  }, [enabled, poll]);
+
+  const send = useCallback(
+    async (text: string) => {
+      const { message } = await apiPost<{ message: ChatMessage }>("/gym/chat", { text });
+      merge([message]);
+    },
+    [merge],
+  );
+  const remove = useCallback(async (id: number) => {
+    await apiDelete<{ ok: true }>(`/gym/chat/${id}`);
+    setMessages((prev) => prev.filter((m) => m.id !== id));
+  }, []);
+  const loadOlder = useCallback(async () => {
+    const first = messages[0];
+    if (!first) return;
+    const page = await apiGet<ChatPage>(`/gym/chat?before=${first.id}`);
+    setHasMore(page.hasMore);
+    setMessages((prev) => [...page.messages, ...prev]);
+  }, [messages]);
+
+  return { messages, hasMore, canModerate, loaded, failed, send, remove, loadOlder };
+}

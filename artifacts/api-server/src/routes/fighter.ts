@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import {
   db,
   fightersTable,
+  gymClubsTable,
   heroImagesTable,
   insertFighterSchema,
   updateFighterSchema,
@@ -15,6 +16,7 @@ import { getActiveFacts } from "../lib/factsService";
 import type { Fighter } from "@workspace/db";
 import { prepareFighterBody, questionnaireChanged } from "../lib/fighterBody";
 import { recordFinishIfCompleted } from "../lib/onboardingEvents";
+import { toBrand, type GymBrand } from "../lib/gymService";
 import { resolveUploadMime } from "../lib/uploadMime";
 
 const router: IRouter = Router();
@@ -58,7 +60,17 @@ async function respondFighter(row: Fighter, opts: { personalityChanged?: boolean
       log.warn({ err }, "archetype derivation failed");
     }
   }
-  return shapeFighter(current, state);
+  // GymClub branding for the fighter card (null when not in a gym). Branding only: never the join code.
+  let gymBrand: GymBrand | null = null;
+  if (current.gymId != null) {
+    try {
+      const [g] = await db.select().from(gymClubsTable).where(eq(gymClubsTable.id, current.gymId)).limit(1);
+      gymBrand = g ? toBrand(g) : null;
+    } catch (err) {
+      log.warn({ err }, "gym brand lookup failed");
+    }
+  }
+  return { ...shapeFighter(current, state), gymBrand };
 }
 
 router.get("/fighter", async (req, res) => {

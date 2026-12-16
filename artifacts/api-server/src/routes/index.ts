@@ -23,6 +23,7 @@ import privacyRouter from "./privacy";
 import aiConsentRouter from "./aiConsent";
 import onboardingRouter from "./onboarding";
 import pushRouter from "./push";
+import gymRouter from "./gym";
 import juniorRouter, { juniorPublicRouter } from "./junior";
 import { requireAuth } from "../middlewares/authMiddleware";
 import { restrictJuniorAccounts } from "../middlewares/juniorRestrict";
@@ -61,6 +62,8 @@ router.use(accountRouter);
 router.use(onboardingRouter);
 // Push registration/preferences stay reachable without AI consent so opting out always works.
 router.use(pushRouter);
+// Gyms (join code, leaderboard, chat, branding) never touch the AI provider, so no consent gate.
+router.use(gymRouter);
 // Junior Portal pilot (parent / coach / gym admin). Flag-gated inside; no AI consent needed.
 router.use(juniorRouter);
 
