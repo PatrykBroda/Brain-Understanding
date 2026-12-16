@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost } from "@/lib/api";
@@ -14,6 +14,9 @@ import {
   type JoinRequest,
 } from "@/lib/juniorAccounts";
 import type { JuniorMe } from "@/lib/junior";
+import { gymErrorMessage, useGym, useGymActions } from "@/hooks/useGym";
+import { cleanCodeInput, type GymClubHit } from "@/lib/gym";
+import { FREE_TEXT } from "@/lib/textInputProps";
 
 /**
  * Settings > Join a gym. Open to any account. Search the public gym list (name and city only), send a
@@ -34,7 +37,7 @@ export default function JoinGymScreen() {
   const me = useQuery({ queryKey: ["junior", "me"], queryFn: () => apiGet<JuniorMe>("/junior/me"), retry: false });
   const hits = useQuery({
     queryKey: ["junior", "gym-search", term],
-    queryFn: () => apiGet<{ gyms: GymHit[] }>(`/junior/gym-search?q=${encodeURIComponent(term)}`),
+    queryFn: () => apiGet<{ gyms: GymHit[]; clubs?: GymClubHit[] }>(`/junior/gym-search?q=${encodeURIComponent(term)}`),
   });
   const reqs = useQuery({ queryKey: ["junior", "join-requests"], queryFn: () => apiGet<{ requests: JoinRequest[] }>("/junior/gym-join-requests") });
 
@@ -49,12 +52,51 @@ export default function JoinGymScreen() {
     onError: (e) => Alert.alert("Could not cancel", errMsg(e)),
   });
 
+  const myGym = useGym();
+  const { join } = useGymActions();
+  const [code, setCode] = useState("");
+  const [picked, setPicked] = useState<number | null>(null); // code-based gym the user tapped
+  const [pickedCode, setPickedCode] = useState("");
+  const clubs = hits.data?.clubs ?? [];
+  const joined = (name: string) => Alert.alert("You're in", `You joined ${name}.`, [{ text: "OK", onPress: () => router.replace("/gym") }]);
+  const joinWith = (c: string, gymId?: number) =>
+    join.mutate(gymId ? { code: c, gymId } : c, {
+      onSuccess: (r) => joined(r.gym.name),
+    });
+
   const kids = me.data?.children ?? [];
   const open = (gymId: string) => (reqs.data?.requests ?? []).find((r) => r.gymId === gymId && (r.status === "pending" || r.status === "approved") && (who ? r.childId === who : r.kind === "member"));
   const mine = reqs.data?.requests ?? [];
 
   return (
     <Page title="Join a gym" subtitle="Find your gym and send a request. The gym decides." roleBar={false}>
+      {who === null ? (
+        <Card>
+          <H>Have a 6-digit code?</H>
+          <T dim>Join with the code your gym gave you.</T>
+          <TextInput
+            value={code}
+            onChangeText={(v) => setCode(cleanCodeInput(v))}
+            placeholder="6-digit code"
+            placeholderTextColor="#666"
+            keyboardType="number-pad"
+            maxLength={7}
+            autoCorrect={false}
+            {...FREE_TEXT}
+            accessibilityLabel="Gym code"
+            style={s.codeInput}
+          />
+          {join.isError && picked === null ? <T dim>{gymErrorMessage(join.error)}</T> : null}
+          <Button title="Join with code" loading={join.isPending && picked === null} disabled={code.length !== 6} onPress={() => joinWith(code)} />
+          <Button title="Create a gym" variant="secondary" onPress={() => router.push("/gym?create=1" as never)} />
+          {myGym.data?.gym ? (
+            <Button title={`Your gym: ${myGym.data.gym.name}`} variant="ghost" onPress={() => router.push("/gym")} />
+          ) : null}
+        </Card>
+      ) : (
+        <T dim>Joining with a code or creating a gym is for your own account. Pick "Me" above to use it.</T>
+      )}
+
       {kids.length > 0 ? (
         <View style={{ gap: 8 }}>
           <Section>Who is joining</Section>
@@ -70,7 +112,44 @@ export default function JoinGymScreen() {
       <Field label="Search by gym name or city" value={q} onChangeText={setQ} autoCapitalize="none" autoCorrect={false} />
 
       {hits.isError ? <ErrorBox error={hits.error} retry={() => void hits.refetch()} /> : null}
-      {hits.data && hits.data.gyms.length === 0 ? (
+      {who === null
+        ? clubs.map((c) => (
+            <Card key={`club-${c.id}`}>
+              <H>{c.name}</H>
+              {c.city ? <T dim>{c.city}</T> : null}
+              {picked === c.id ? (
+                <>
+                  <T dim>Enter the 6-digit code to join</T>
+                  <TextInput
+                    value={pickedCode}
+                    onChangeText={(v) => setPickedCode(cleanCodeInput(v))}
+                    placeholder="6-digit code"
+                    placeholderTextColor="#666"
+                    keyboardType="number-pad"
+                    maxLength={7}
+                    autoCorrect={false}
+                    {...FREE_TEXT}
+                    accessibilityLabel={`Code for ${c.name}`}
+                    style={s.codeInput}
+                  />
+                  {join.isError ? <T dim>{gymErrorMessage(join.error)}</T> : null}
+                  <Button title="Join" loading={join.isPending} disabled={pickedCode.length !== 6} onPress={() => joinWith(pickedCode, c.id)} />
+                </>
+              ) : (
+                <Button
+                  title="Join with code"
+                  variant="secondary"
+                  onPress={() => {
+                    join.reset();
+                    setPickedCode("");
+                    setPicked(c.id);
+                  }}
+                />
+              )}
+            </Card>
+          ))
+        : null}
+      {hits.data && hits.data.gyms.length === 0 && (who !== null || clubs.length === 0) ? (
         <EmptyCard title="No gyms found" body={term ? `Nothing matches "${term}". Check the spelling, or try the city.` : "No gyms are listed yet."} />
       ) : null}
       {hits.data?.gyms.map((g) => {
@@ -118,6 +197,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 }
 
 const s = StyleSheet.create({
+  codeInput: { borderColor: "#333", borderWidth: 1, padding: 12, fontSize: 17, color: palette.text, textAlign: "center", letterSpacing: 3 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", paddingHorizontal: 14, paddingVertical: 8, maxWidth: 200 },
   chipOn: { backgroundColor: palette.gold, borderColor: palette.gold },

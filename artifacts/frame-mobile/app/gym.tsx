@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +12,7 @@ import { FONT, TEXT_PRIMARY, TEXT_SECONDARY, caption } from "@/constants/typogra
 const ERR = "#b5523b";
 
 function JoinForm() {
+  const router = useRouter();
   const { join } = useGymActions();
   const [code, setCode] = useState("");
   return (
@@ -41,13 +42,17 @@ function JoinForm() {
       >
         {join.isPending ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Join</Text>}
       </Pressable>
+      <Pressable onPress={() => router.push("/join-gym" as never)} accessibilityRole="button" style={{ alignSelf: "center", padding: 8 }}>
+        <Text style={[s.rowMeta, { textDecorationLine: "underline" }]}>Don't have a code? Find a gym</Text>
+      </Pressable>
     </View>
   );
 }
 
 function CreateGymForm() {
   const { create } = useGymActions();
-  const [open, setOpen] = useState(false);
+  const params = useLocalSearchParams<{ create?: string }>();
+  const [open, setOpen] = useState(params.create === "1");
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
   const [color, setColor] = useState(0);

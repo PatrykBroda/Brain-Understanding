@@ -8,7 +8,7 @@ import {
   dailyCheckinsTable,
   type GymClub,
 } from "@workspace/db";
-import { and, count, countDistinct, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, count, countDistinct, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import {
   generateGymCode,
   isHexColor,
@@ -180,4 +180,28 @@ export async function leaderboard(gymId: number, windowDays: LeaderboardWindow, 
       : null,
     hiddenCount: activity.filter((a) => !a.visible).length,
   };
+}
+
+/** Escape LIKE wildcards so a search for "%" is a literal search. */
+const likeEscape = (v: string) => v.replace(/[\\%_]/g, (c) => "\\" + c);
+
+export type GymClubHit = { id: number; name: string; city: string };
+
+/**
+ * Public search over code-based gyms (gym_clubs): name or location, active only.
+ * Returns id, name and city ONLY. The join code is never part of a search result.
+ */
+export async function searchGymClubs(q: string | undefined, limit = 20): Promise<GymClubHit[]> {
+  const conds = [eq(gymClubsTable.active, true)];
+  const term = (q ?? "").trim();
+  if (term) {
+    const pat = `%${likeEscape(term)}%`;
+    conds.push(or(ilike(gymClubsTable.name, pat), ilike(gymClubsTable.location, pat))!);
+  }
+  return db
+    .select({ id: gymClubsTable.id, name: gymClubsTable.name, city: gymClubsTable.location })
+    .from(gymClubsTable)
+    .where(and(...conds))
+    .orderBy(asc(sql`lower(${gymClubsTable.name})`), asc(gymClubsTable.id))
+    .limit(limit);
 }

@@ -132,6 +132,17 @@ describe("gym_clubs", () => {
     expect(fa!.gym).toBe(`Test Gym ${tag}`); // legacy text mirrors the gym name
   });
 
+  it("join with gymId: a code for a different gym is refused and changes nothing; the matching gym works", async () => {
+    const wrong = await call(b, "POST", "/api/gym/join", { code, gymId: gymId + 999 });
+    expect(wrong.status).toBe(404);
+    expect(wrong.json.code).toBe("CODE_NOT_FOUND");
+    const [fb] = await db.select().from(fightersTable).where(eq(fightersTable.id, b.fighterId));
+    expect(fb!.gymId).toBeNull();
+    const same = await call(a, "POST", "/api/gym/join", { code, gymId });
+    expect(same.status).toBe(200);
+    expect(same.json.gym.id).toBe(gymId);
+  });
+
   it("GET /fighter carries gym branding but never the code", async () => {
     const r = await call(a, "GET", "/api/fighter");
     expect(r.json.fighter.gymBrand.name).toBe(`Test Gym ${tag}`);

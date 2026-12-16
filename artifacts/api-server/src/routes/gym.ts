@@ -76,6 +76,12 @@ router.post("/gym/join", async (req, res) => {
     return;
   }
   const gym = await findGymByCode(code);
+  // Optional: the app sends the gym the user tapped, so a code for a different gym is refused (nothing changes).
+  const wantId = (req.body as { gymId?: unknown } | undefined)?.gymId;
+  if (gym && wantId != null && Number(wantId) !== gym.id) {
+    res.status(404).json({ error: "That code doesn't match this gym.", code: "CODE_NOT_FOUND" });
+    return;
+  }
   if (!gym) {
     // Same answer whether the code never existed or the gym is inactive: don't help guessing.
     res.status(404).json({ error: "That code doesn't match a gym.", code: "CODE_NOT_FOUND" });

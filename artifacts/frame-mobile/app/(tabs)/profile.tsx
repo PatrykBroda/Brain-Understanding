@@ -820,8 +820,8 @@ export default function ProfileScreen() {
           <Pressable onPress={() => router.push("/injuries")} hitSlop={8} accessibilityRole="button">
             <Text style={s.viewHistory}>Injury log →</Text>
           </Pressable>
-          <Pressable onPress={() => router.push("/gym")} hitSlop={8} accessibilityRole="button">
-            <Text style={s.viewHistory}>{fighter?.gymBrand ? `${fighter.gymBrand.name} · leaderboard →` : "Join a gym →"}</Text>
+          <Pressable onPress={() => router.push((fighter?.gymBrand ? "/gym" : "/join-gym") as never)} hitSlop={8} accessibilityRole="button">
+            <Text style={s.viewHistory}>{fighter?.gymBrand ? `Gym: ${fighter.gymBrand.name} →` : "Gym: join or create one →"}</Text>
           </Pressable>
 
           {!isFramePlus ? (

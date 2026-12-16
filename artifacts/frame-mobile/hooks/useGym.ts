@@ -36,7 +36,12 @@ export function useGymActions() {
     void qc.invalidateQueries({ queryKey: ["fighter"] });
   };
   return {
-    join: useMutation({ mutationFn: (code: string) => apiPost<{ gym: Gym }>("/gym/join", { code }), onSuccess: refresh }),
+    join: useMutation({
+      // gymId (optional) = the gym the user tapped in search; the server refuses a code for a different gym.
+      mutationFn: (v: string | { code: string; gymId?: number }) =>
+        apiPost<{ gym: Gym }>("/gym/join", typeof v === "string" ? { code: v } : v),
+      onSuccess: refresh,
+    }),
     create: useMutation({
       mutationFn: (v: { name: string; tagline?: string; primaryColor?: string; accentColor?: string }) =>
         apiPost<{ gym: Gym; codeDisplay: string }>("/gyms", v),
