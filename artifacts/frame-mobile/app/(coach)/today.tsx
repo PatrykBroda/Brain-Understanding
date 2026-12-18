@@ -16,7 +16,7 @@ interface Today {
 
 export default function CoachToday() {
   const router = useRouter();
-  const { gymId, gymName, loading } = useCoachGym();
+  const { gymId, gymName, club, loading } = useCoachGym();
   const q = useQuery({ queryKey: ["junior", "today", gymId], queryFn: () => apiGet<Today>(`/junior/gyms/${gymId}/today`), enabled: !!gymId });
 
   const kids = useQuery({ queryKey: ["junior", "gym-children", gymId], queryFn: () => apiGet<{ children: unknown[] }>(`/junior/gyms/${gymId}/children`), enabled: !!gymId });
@@ -24,7 +24,7 @@ export default function CoachToday() {
   if (!loading && !gymId) {
     return (
       <Page title="Today">
-        <FirstSteps role="coach" state={{ onStaff: false }} />
+        <FirstSteps role="coach" state={{ onStaff: false, club }} />
       </Page>
     );
   }

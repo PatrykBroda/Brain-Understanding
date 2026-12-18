@@ -17,6 +17,8 @@ export interface FirstStepsState {
   onStaff?: boolean;
   /** coach: approved children in the gym. */
   gymKids?: number;
+  /** coach: the code-based gym this account joined (GET /junior/me `club`). Not staff access, but their gym. */
+  club?: { name: string } | null;
 }
 
 /**
@@ -40,6 +42,15 @@ export function FirstSteps({ role, state }: { role: "parent" | "coach"; state: F
     );
   }
   if (state.onStaff && (state.gymKids ?? 0) > 0) return null;
+  if (!state.onStaff && state.club) {
+    // Already in a gym by code: never send them back to a code entry.
+    return (
+      <WhatFirst
+        steps={[`You're a member of ${state.club.name}. Its chat and leaderboard are on the gym page.`, "To manage the gym's juniors as a coach, ask the gym admin for a staff invite code and enter it in Account."]}
+        action={{ label: `Open ${state.club.name}`, onPress: () => router.push("/gym" as never) }}
+      />
+    );
+  }
   if (!state.onStaff) {
     return (
       <WhatFirst

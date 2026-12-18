@@ -2,18 +2,31 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import type { ChatMessage, ChatPage, Gym, Leaderboard } from "@/lib/gym";
+import { myGymState, type ChatMessage, type ChatPage, type Gym, type Leaderboard, type MyGymResponse, type MyGymState } from "@/lib/gym";
+import type { JuniorMe } from "@/lib/junior";
 
 const KEY = ["gym"];
 
+/** GET /gym for the signed-in user. Keyed by user id so one account never sees another's cached gym. */
 export function useGym() {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, userId } = useAuth();
   return useQuery({
-    queryKey: KEY,
-    queryFn: () => apiGet<{ gym: Gym | null }>("/gym"),
-    enabled: !!isSignedIn,
+    queryKey: [...KEY, "me", userId],
+    queryFn: () => apiGet<MyGymResponse>("/gym"),
+    enabled: !!isSignedIn && !!userId,
     staleTime: 60_000,
   });
+}
+
+/**
+ * "Am I in a gym, and as what?" from server data only (GET /gym, plus /junior/me `club` if already cached).
+ * status is "loading" / "error" while unknown: never show the join/code screen for those.
+ */
+export function useMyGym(): MyGymState & { refetch: () => void } {
+  const q = useGym();
+  const qc = useQueryClient();
+  const club = qc.getQueryData<JuniorMe>(["junior", "me"])?.club ?? null;
+  return { ...myGymState(q, club), refetch: () => void q.refetch() };
 }
 
 export function useLeaderboard(windowDays: 7 | 30, enabled: boolean) {
@@ -34,6 +47,8 @@ export function useGymActions() {
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: KEY });
     void qc.invalidateQueries({ queryKey: ["fighter"] });
+    // /junior/me carries `club`: the Parent/Coach views must see a join/leave at once.
+    void qc.invalidateQueries({ queryKey: ["junior", "me"] });
   };
   return {
     join: useMutation({

@@ -6,7 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { apiGet, apiPost } from "@/lib/api";
 import { Button, Field } from "@/components/entry";
 import { Card, H, Page, Section, T, errMsg } from "@/components/junior/ui";
-import type { JuniorMe } from "@/lib/junior";
+import { roleGymAction, type JuniorMe } from "@/lib/junior";
 
 /**
  * Shared Account tab for the parent and coach layers. Same layout in both: your layers (the switcher is at
@@ -32,6 +32,8 @@ export function AccountPanel({ role }: { role: "parent" | "coach" }) {
   const isAdmin = !!me.data?.staff?.some((s) => s.role === "admin");
   const isStaff = !!me.data?.staff?.length;
   const single = (me.data?.roles.length ?? 0) <= 1;
+  // Staff rows are shown above; here only the code-gym ("club") case changes the "Join a gym" card.
+  const gymAction = roleGymAction(me.data);
   return (
     <Page title="Account">
       <Section>{role === "parent" ? "Parent" : "Coach"}</Section>
@@ -53,11 +55,21 @@ export function AccountPanel({ role }: { role: "parent" | "coach" }) {
       ) : null}
 
       <Section>Everyone</Section>
-      <Card>
-        <H>Join a gym</H>
-        <T dim>{role === "parent" ? "Ask a gym to add you or one of your juniors." : "Ask a gym to add you as a member."}</T>
-        <Button title="Join a gym" variant="secondary" onPress={() => router.push("/join-gym" as never)} />
-      </Card>
+      {gymAction?.kind === "club" ? (
+        // Joined a gym with its code: open it. The join screen stays reachable (a parent may still request for a junior).
+        <Card>
+          <H>Your gym</H>
+          <T dim>{`You're a member of ${me.data!.club!.name}.`}</T>
+          <Button title={gymAction.label} variant="secondary" onPress={() => router.push(gymAction.href as never)} />
+          <Button title={role === "parent" ? "Join a gym for a junior" : "Find another gym"} variant="ghost" onPress={() => router.push("/join-gym" as never)} />
+        </Card>
+      ) : (
+        <Card>
+          <H>Join a gym</H>
+          <T dim>{role === "parent" ? "Ask a gym to add you or one of your juniors." : "Ask a gym to add you as a member."}</T>
+          <Button title="Join a gym" variant="secondary" onPress={() => router.push("/join-gym" as never)} />
+        </Card>
+      )}
       <Card>
         <H>{role === "parent" ? "Co-parent invite" : "Gym staff invite"}</H>
         <Field label="Invite code" value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} />

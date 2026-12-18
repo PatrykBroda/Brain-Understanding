@@ -86,3 +86,43 @@ export const GYM_COLOR_PRESETS: ReadonlyArray<{ label: string; primary: string; 
 
 /** A code-based gym in search results. Name and city only: the join code is never listed. */
 export type GymClubHit = { id: number; name: string; city: string };
+
+// ── "Am I in a gym?" ─────────────────────────────────────────────────────────
+// The ONLY sources are server answers: GET /gym (`gym` + additive `membership`) and GET /junior/me (additive
+// `club`). Loading, a disabled query (auth still settling) or a failed request must never read as "no gym":
+// that is what kept sending people back to the code entry.
+
+export type GymRole = "owner" | "member";
+export type GymMembership = { role: GymRole; joinedAt: string | null; leaderboardVisible: boolean };
+export type MyGymResponse = { gym: Gym | null; membership?: GymMembership | null };
+/** GET /junior/me `club`: the code-based gym this account is in (no code, no branding). */
+export type ClubRef = { id: number; name: string; role: GymRole; joinedAt?: string | null };
+
+export type MyGymState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "none" }
+  | { status: "member"; id: number; name: string; role: GymRole; gym: Gym | null };
+
+export function myGymState(
+  q: { data?: MyGymResponse | undefined; isError: boolean; isPending: boolean },
+  club?: ClubRef | null,
+): MyGymState {
+  const g = q.data?.gym;
+  if (g) {
+    // Older servers send no `membership`: canManage (owner or site admin) is the best available hint.
+    const role: GymRole = q.data?.membership?.role ?? (g.canManage ? "owner" : "member");
+    return { status: "member", id: g.id, name: g.name, role, gym: g };
+  }
+  if (club) return { status: "member", id: club.id, name: club.name, role: club.role, gym: null };
+  if (q.data && q.data.gym === null) return { status: "none" };
+  if (q.isError) return { status: "error" };
+  return { status: "loading" };
+}
+
+/** Where a "Gym" entry point should go: the gym page when in one, the join screen only on a real "none". */
+export function gymRouteFor(s: MyGymState): "/gym" | "/join-gym" | null {
+  if (s.status === "member") return "/gym";
+  if (s.status === "none") return "/join-gym";
+  return null;
+}

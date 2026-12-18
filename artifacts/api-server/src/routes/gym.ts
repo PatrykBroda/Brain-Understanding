@@ -12,6 +12,8 @@ import {
   freshCode,
   isSiteAdmin,
   leaderboard,
+  membershipOf,
+  noFighterBody,
   toBrand,
   toDTO,
   validateBranding,
@@ -54,9 +56,14 @@ async function myGym(req: Request) {
 }
 
 // GET /gym — my gym (null if none)
+// `membership` (additive): the viewer's role in the gym (owner/member), when they joined and leaderboard
+// visibility. null when not in a gym. Clients use this, not local state, to decide "in a gym" vs "join".
 router.get("/gym", async (req, res) => {
-  const { gym } = await myGym(req);
-  res.json({ gym: gym ? await toDTO(gym, req.userId!) : null });
+  const { fighter, gym } = await myGym(req);
+  res.json({
+    gym: gym ? await toDTO(gym, req.userId!) : null,
+    membership: gym && fighter ? membershipOf(fighter, gym, req.userId!) : null,
+  });
 });
 
 // POST /gym/join { code } — join (or switch to) the gym with this code
@@ -72,7 +79,7 @@ router.post("/gym/join", async (req, res) => {
   }
   const fighter = await getUserFighter(req);
   if (!fighter) {
-    res.status(404).json({ error: "Finish setting up your profile first.", code: "NO_FIGHTER" });
+    res.status(404).json(await noFighterBody(req.userId!));
     return;
   }
   const gym = await findGymByCode(code);
@@ -307,7 +314,7 @@ router.post("/gyms", async (req, res) => {
   }
   const fighter = await getUserFighter(req);
   if (!fighter) {
-    res.status(404).json({ error: "Finish setting up your profile first.", code: "NO_FIGHTER" });
+    res.status(404).json(await noFighterBody(req.userId!));
     return;
   }
   if (

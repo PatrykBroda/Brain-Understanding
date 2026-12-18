@@ -17,6 +17,8 @@ export interface JuniorMe {
     membership: { status: "pending" | "approved" | "rejected"; gymId: string; gymName: string } | null;
   }[];
   parentEntitlement: boolean;
+  /** Additive (newer servers): the code-based gym this account joined with a 6-digit code. Absent = unknown/none. */
+  club?: { id: number; name: string; role: "owner" | "member"; joinedAt?: string | null } | null;
 }
 
 export type JuniorEntry = "loading" | "athlete" | "parent" | "coach";
@@ -36,6 +38,23 @@ export function decideEntry(config: { enabled: boolean } | null | undefined, me:
   if (me.activeRole === "parent") return "parent";
   if (me.activeRole === "coach") return "coach";
   return "athlete";
+}
+
+/**
+ * The gym entry point for the Parent/Coach views. Junior staff rows win (they grant coach access); otherwise a
+ * code-gym membership (`club`) opens that gym instead of sending the user back to a code entry. null while
+ * /junior/me has not loaded (never guess "no gym").
+ */
+export type RoleGymAction =
+  | { kind: "staff"; label: string; href: "/(coach)/board" }
+  | { kind: "club"; label: string; href: "/gym" }
+  | { kind: "none"; label: string; href: "/join-gym" };
+export function roleGymAction(me: JuniorMe | null | undefined): RoleGymAction | null {
+  if (!me) return null;
+  const staff = me.staff?.[0];
+  if (staff) return { kind: "staff", label: `Open ${staff.gymName}`, href: "/(coach)/board" };
+  if (me.club) return { kind: "club", label: `Open ${me.club.name}`, href: "/gym" };
+  return { kind: "none", label: "Join a gym", href: "/join-gym" };
 }
 
 export function juniorErrorCopy(code: string | undefined, fallback: string): string {
