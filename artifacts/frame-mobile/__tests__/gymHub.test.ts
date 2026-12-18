@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ordinal,
   brandAccent,
   canDeleteMessage,
   chatDayLabel,
@@ -118,8 +119,11 @@ describe("this-week summary", () => {
     expect(weekSummary(null).headline).toBe("Not on the board yet");
     expect(weekSummary({ hidden: true, rank: null, missionsDone: 1, checkinDays: 2, score: 3 }).detail).toContain("1 mission · 2 check-ins");
     expect(weekSummary({ hidden: false, rank: null, missionsDone: 0, checkinDays: 0, score: 0 }).headline).toBe("No points yet");
-    expect(weekSummary({ hidden: false, rank: 3, missionsDone: 3, checkinDays: 4, score: 7 })).toEqual({ headline: "#3 this week", detail: "7 points · 3 missions · 4 check-ins" });
+    expect(weekSummary({ hidden: false, rank: 3, missionsDone: 3, checkinDays: 4, score: 7 })).toEqual({ headline: "3rd in your gym", detail: "7 points · 3 missions · 4 check-ins" });
     expect(weekSummary({ hidden: false, rank: 1, missionsDone: 1, checkinDays: 0, score: 1 }).detail).toBe("1 point · 1 mission · 0 check-ins");
+  });
+  it("ordinals", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st", "111th"]);
   });
 });
 

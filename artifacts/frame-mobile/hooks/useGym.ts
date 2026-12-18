@@ -24,8 +24,9 @@ export function useGym() {
  */
 export function useMyGym(): MyGymState & { refetch: () => void } {
   const q = useGym();
-  const qc = useQueryClient();
-  const club = qc.getQueryData<JuniorMe>(["junior", "me"])?.club ?? null;
+  // Subscribe (no fetch of its own) so a /junior/me update re-renders the caller.
+  const me = useQuery<JuniorMe>({ queryKey: ["junior", "me"], queryFn: () => apiGet<JuniorMe>("/junior/me"), enabled: false });
+  const club = me.data?.club ?? null;
   return { ...myGymState(q, club), refetch: () => void q.refetch() };
 }
 

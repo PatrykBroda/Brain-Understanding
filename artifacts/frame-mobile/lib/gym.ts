@@ -114,8 +114,9 @@ export function myGymState(
     const role: GymRole = q.data?.membership?.role ?? (g.canManage ? "owner" : "member");
     return { status: "member", id: g.id, name: g.name, role, gym: g };
   }
-  if (club) return { status: "member", id: club.id, name: club.name, role: club.role, gym: null };
+  // An explicit answer from GET /gym wins over a possibly stale /junior/me club (e.g. right after Leave).
   if (q.data && q.data.gym === null) return { status: "none" };
+  if (club) return { status: "member", id: club.id, name: club.name, role: club.role, gym: null };
   if (q.isError) return { status: "error" };
   return { status: "loading" };
 }
@@ -252,7 +253,14 @@ export function weekSummary(me: Leaderboard["me"] | null | undefined): { headlin
   const breakdown = scoreBreakdown(me);
   if (me.hidden) return { headline: "You're hidden", detail: `${breakdown} this week. Turn on "Show me" in Leaderboard to appear.` };
   if (me.rank == null || me.score === 0) return { headline: "No points yet", detail: "Tick off a mission or check in to get on this week's leaderboard." };
-  return { headline: `#${me.rank} this week`, detail: `${plural(me.score, "point")} · ${breakdown}` };
+  return { headline: `${ordinal(me.rank)} in your gym`, detail: `${plural(me.score, "point")} · ${breakdown}` };
+}
+
+/** 1 -> "1st", 2 -> "2nd", 11 -> "11th", 23 -> "23rd". */
+export function ordinal(n: number): string {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
 /** GET /gyms/:id/members row (managers only). */

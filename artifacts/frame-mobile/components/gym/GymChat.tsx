@@ -169,6 +169,8 @@ export function GymChat({ chat }: { chat: GymChatState }) {
           selectionColor={palette.gold}
           maxLength={1000}
           multiline
+          // web renders a <textarea rows=2> by default, taller than the send button; start at one line.
+          {...(Platform.OS === "web" ? ({ rows: 1 } as object) : null)}
           blurOnSubmit={false}
           onSubmitEditing={() => void send()}
           onKeyPress={(e) => {
@@ -231,6 +233,7 @@ const s = StyleSheet.create({
     color: palette.textHi,
     fontFamily: fonts.regular,
     fontSize: 15,
+    lineHeight: 20,
     ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null),
   },
   send: { width: 48, height: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },

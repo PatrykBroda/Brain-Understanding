@@ -52,7 +52,7 @@ export default function GymScreen() {
         ) : state.status === "none" ? (
           <NoGym bottom={insets.bottom} />
         ) : (
-          <Hub name={state.name} role={state.role} bottom={insets.bottom} />
+          <Hub key={state.id} name={state.name} role={state.role} bottom={insets.bottom} />
         )}
       </KeyboardAvoidingView>
     </Screen>
@@ -69,7 +69,11 @@ function NoGym({ bottom }: { bottom: number }) {
         <Text style={g.title} accessibilityRole="header">
           Your gym
         </Text>
-        <GText style={g.dim}>Join your gym for a team chat and a weekly leaderboard, and so your coach can see your progress.</GText>
+        <GText style={g.dim}>
+          {creating
+            ? "Set it up in a minute. Members join with the 6-digit code you share."
+            : "Join your gym for a team chat and a weekly leaderboard, and so your coach can see your progress."}
+        </GText>
       </View>
       {creating ? (
         <CreateGymCard onCancel={() => setCreating(false)} />

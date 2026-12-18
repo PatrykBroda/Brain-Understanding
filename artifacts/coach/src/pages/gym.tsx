@@ -62,7 +62,7 @@ function InGym({ gym, role }: { gym: Gym; role: GymRole }) {
   return (
     <>
       <GymHeader gym={gym} role={role} />
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6">
+      <Tabs value={tab === "members" && !manage ? "overview" : tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6">
         <TabsList className="w-full h-auto justify-start rounded-none bg-transparent p-0 border-b border-white/[0.08] overflow-x-auto">
           <TabsTrigger value="overview" className={TRIGGER}>Overview</TabsTrigger>
           <TabsTrigger value="chat" className={TRIGGER}>Chat</TabsTrigger>

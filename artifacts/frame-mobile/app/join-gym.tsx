@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
@@ -16,13 +16,16 @@ import {
   type GymHit,
   type JoinRequest,
 } from "@/lib/juniorAccounts";
-import { gymMetaLine, gymRoleLabel, mergeGymHits, needsAthleteView, type JuniorMe, type MergedGymHit } from "@/lib/junior";
+import { gymMetaLine, gymRoleLabel, mergeGymHits, type JuniorMe, type MergedGymHit } from "@/lib/junior";
 import { gymErrorMessage, useGymActions } from "@/hooks/useGym";
 import { useGymEntry } from "@/hooks/useGymEntry";
-import { cleanCodeInput, type GymClubHit } from "@/lib/gym";
+import { cleanCodeInput, needsAthleteView, type GymClubHit } from "@/lib/gym";
 import { FREE_TEXT } from "@/lib/textInputProps";
 
 type Row = MergedGymHit<GymClubHit, GymHit>;
+
+// react-native-web draws the browser focus ring on inputs; the bordered box is the focus cue here.
+const WEB_NO_OUTLINE = (Platform.OS === "web" ? { outlineStyle: "none" } : {}) as object;
 
 /**
  * Find your gym. Two systems behind one list:
@@ -33,6 +36,8 @@ type Row = MergedGymHit<GymClubHit, GymHit>;
  */
 export default function JoinGymScreen() {
   const router = useRouter();
+  // Back to an existing /gym in the stack (no second hub polling chat); replaces this screen if there is none.
+  const openGym = () => router.dismissTo("/gym" as never);
   const qc = useQueryClient();
   const params = useLocalSearchParams<{ child?: string; q?: string }>();
   const [q, setQ] = useState(typeof params.q === "string" ? params.q : "");
@@ -80,7 +85,7 @@ export default function JoinGymScreen() {
   const [picked, setPicked] = useState<number | null>(null); // the code gym row whose inline code input is open
   const [pickedCode, setPickedCode] = useState("");
   // Straight to the gym page: no Alert (react-native-web drops Alert buttons, which stranded people here).
-  const joinWith = (c: string, gymId?: number) => join.mutate(gymId ? { code: c, gymId } : c, { onSuccess: () => router.replace("/gym") });
+  const joinWith = (c: string, gymId?: number) => join.mutate(gymId ? { code: c, gymId } : c, { onSuccess: openGym });
 
   const rows = useMemo(() => {
     const all = mergeGymHits(hits.data?.clubs ?? [], hits.data?.gyms ?? []);
@@ -114,7 +119,7 @@ export default function JoinGymScreen() {
               <Text style={st.meta}>{gymMetaLine(m.gym?.memberCount, gymRoleLabel(m.role))}</Text>
             </View>
           </View>
-          <Button title={`Open ${m.name}`} onPress={() => router.replace("/gym")} />
+          <Button title="Open gym" onPress={openGym} />
         </View>
       ) : mine.status === "loading" || mine.status === "error" ? (
         // Unknown is never "no gym": no code entry until the server has answered.
@@ -195,7 +200,7 @@ export default function JoinGymScreen() {
                         autoFocus
                         {...FREE_TEXT}
                         accessibilityLabel={`Code for ${r.name}`}
-                        style={st.codeInput}
+                        style={[st.codeInput, WEB_NO_OUTLINE]}
                       />
                       {joinError}
                       <Button title="Join" loading={join.isPending} disabled={pickedCode.length !== 6} onPress={() => joinWith(pickedCode, r.club!.id)} />
@@ -233,10 +238,10 @@ export default function JoinGymScreen() {
         </>
       ) : null}
 
-      {ownFinder ? (
+      {ownFinder && picked === null ? (
         <View style={st.row} testID="code-card">
           <Text style={st.name}>Have your gym's code?</Text>
-          <Text style={st.meta}>Your gym can give you a 6-digit code. It joins your own account: chat, leaderboard and your gym's look.</Text>
+          <Text style={st.meta}>Ask your gym for its 6-digit code. You get the gym chat and the weekly leaderboard.</Text>
           <TextInput
             value={code}
             onChangeText={(v) => setCode(cleanCodeInput(v))}
@@ -247,11 +252,11 @@ export default function JoinGymScreen() {
             autoCorrect={false}
             {...FREE_TEXT}
             accessibilityLabel="Gym code"
-            style={st.codeInput}
+            style={[st.codeInput, WEB_NO_OUTLINE]}
           />
           {picked === null ? joinError : null}
           <Button
-            title="Join with code"
+            title="Join gym"
             loading={join.isPending && picked === null}
             disabled={code.length !== 6}
             onPress={() => {
@@ -259,7 +264,7 @@ export default function JoinGymScreen() {
               joinWith(code);
             }}
           />
-          <Button title="Create a gym" variant="ghost" onPress={() => router.push("/gym?create=1" as never)} />
+          <Button title="Start a gym" variant="ghost" onPress={() => router.push("/gym?create=1" as never)} />
         </View>
       ) : null}
 
@@ -316,13 +321,15 @@ const st = StyleSheet.create({
     borderColor: palette.borderStrong,
     borderWidth: 1,
     borderRadius: radius.md,
-    paddingVertical: 14,
+    minHeight: 64,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     fontFamily: fonts.semi,
-    fontSize: 20,
+    fontSize: 26,
     color: palette.textHi,
     textAlign: "center",
-    letterSpacing: 4,
+    letterSpacing: 6,
+    fontVariant: ["tabular-nums"],
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { borderRadius: radius.pill, borderWidth: 1, borderColor: palette.borderStrong, paddingHorizontal: 14, paddingVertical: 8, maxWidth: 200 },

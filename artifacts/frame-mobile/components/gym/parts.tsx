@@ -41,10 +41,10 @@ const pillTone: Record<GymRoleLabel, { fg: string; bg: string; border: string }>
   Coach: { fg: palette.goldPale, bg: palette.goldWash, border: palette.goldHair },
   Member: { fg: palette.textMid, bg: palette.raised, border: palette.border },
 };
-export function RolePill({ label }: { label: GymRoleLabel }) {
+export function RolePill({ label, a11yLabel, style }: { label: GymRoleLabel; a11yLabel?: string; style?: ViewStyle }) {
   const t = pillTone[label];
   return (
-    <View style={[pill.base, { backgroundColor: t.bg, borderColor: t.border }]} accessibilityLabel={`Your role: ${label}`}>
+    <View style={[pill.base, { backgroundColor: t.bg, borderColor: t.border }, style]} accessibilityLabel={a11yLabel ?? `Your role: ${label}`}>
       <Text style={[pill.text, { color: t.fg }]}>{label}</Text>
     </View>
   );

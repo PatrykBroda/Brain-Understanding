@@ -147,7 +147,8 @@ export function GymTile({ name, gym, size = 48 }: { name: string; gym?: Gym | nu
     };
   }, [hasLogo]);
   const source = gym && hasLogo ? gymLogoSource(apiUrl("").replace(/\/$/, ""), gym, token) : null;
-  const brand = safeColor(gym?.primaryColor, palette.gold);
+  // Only a gym with its own colour gets the bar: a gold bar on every search hit reads as "selected".
+  const brand = gym?.primaryColor ? safeColor(gym.primaryColor, "") : "";
   return (
     <View style={[st.tile, { width: size, height: size }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {source ? (
@@ -155,7 +156,7 @@ export function GymTile({ name, gym, size = 48 }: { name: string; gym?: Gym | nu
       ) : (
         <Text style={st.initials}>{gymInitials(name)}</Text>
       )}
-      <View style={[st.brandBar, { backgroundColor: brand }]} />
+      {brand ? <View style={[st.brandBar, { backgroundColor: brand }]} /> : null}
     </View>
   );
 }

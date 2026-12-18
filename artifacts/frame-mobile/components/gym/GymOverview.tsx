@@ -9,7 +9,6 @@ import { useJuniorEntry } from "@/hooks/useJuniorEntry";
 import { formatCode, gymShareText, weekSummary, type Gym, type GymRole, type GymTab } from "@/lib/gym";
 import { GCard, GText, canCopy, confirmAction, copyText, g, shareText } from "./parts";
 import { ChatBubble, type GymChatState } from "./GymChat";
-import { RankBadge } from "./GymLeaderboard";
 
 function InviteCard({ gym }: { gym: Gym }) {
   const [note, setNote] = useState<string | null>(null);
@@ -58,7 +57,6 @@ function ThisWeekCard({ onOpen }: { onOpen: () => void }) {
   const board = useLeaderboard(7, true);
   const me = board.data?.me ?? null;
   const sum = weekSummary(me);
-  const ranked = !!me && !me.hidden && me.rank != null && me.score > 0;
   return (
     <GCard>
       <GText style={g.label}>This week</GText>
@@ -67,12 +65,9 @@ function ThisWeekCard({ onOpen }: { onOpen: () => void }) {
       ) : board.isError ? (
         <GText style={g.err}>{gymErrorMessage(board.error)}</GText>
       ) : (
-        <View style={[g.row, { alignItems: "center" }]}>
-          {ranked ? <RankBadge rank={me!.rank!} /> : null}
-          <View style={{ flex: 1, gap: 2 }}>
-            <GText style={g.h}>{sum.headline}</GText>
-            <GText style={g.dim}>{sum.detail}</GText>
-          </View>
+        <View style={{ gap: 2 }}>
+          <GText style={g.h}>{sum.headline}</GText>
+          <GText style={g.dim}>{sum.detail}</GText>
         </View>
       )}
       <LinkRow label="See the leaderboard" onPress={onOpen} />
@@ -132,6 +127,9 @@ export function GymOverview({
   const isParent = me?.activeRole === "parent" && (me.children?.length ?? 0) > 0;
   const staff = me?.staff?.[0];
   const owner = role === "owner";
+  const manage = !!gym?.canManage;
+  const week = <ThisWeekCard onOpen={() => onOpenTab("board")} />;
+  const latest = <LatestChatCard chat={chat} onOpen={() => onOpenTab("chat")} />;
 
   const confirmLeave = () =>
     confirmAction(
@@ -145,21 +143,29 @@ export function GymOverview({
 
   return (
     <View style={{ gap: 14 }}>
-      {gym ? <InviteCard gym={gym} /> : null}
-      <ThisWeekCard onOpen={() => onOpenTab("board")} />
-      <LatestChatCard chat={chat} onOpen={() => onOpenTab("chat")} />
-
-      {gym?.canManage ? (
-        <GCard style={{ borderColor: palette.goldHair }}>
-          <View style={g.row}>
-            <GText style={[g.h, { flex: 1 }]}>Coach tools</GText>
-            <Feather name="tool" size={18} color={palette.gold} />
-          </View>
-          <GText style={g.dim}>See who's in the gym, remove members and get a new join code.</GText>
-          <Button title="Manage members" onPress={() => onOpenTab("members")} />
-          {staff ? <Button title={`Open coach board`} variant="secondary" onPress={() => router.push("/(coach)/board" as never)} /> : null}
-        </GCard>
-      ) : null}
+      {manage ? (
+        <>
+          {gym ? <InviteCard gym={gym} /> : null}
+          <GCard>
+            <View style={g.row}>
+              <GText style={[g.h, { flex: 1 }]}>Manage your gym</GText>
+              <Feather name="settings" size={18} color={palette.textMid} />
+            </View>
+            <GText style={g.dim}>See who's in, remove members and get a new join code.</GText>
+            <Button title="Manage members" variant="secondary" onPress={() => onOpenTab("members")} />
+            {staff ? <Button title="Open coach board" variant="ghost" onPress={() => router.push("/(coach)/board" as never)} /> : null}
+          </GCard>
+          {week}
+          {latest}
+        </>
+      ) : (
+        // Members come for their week and the chat; the invite code is a nice-to-have at the bottom.
+        <>
+          {week}
+          {latest}
+          {gym ? <InviteCard gym={gym} /> : null}
+        </>
+      )}
 
       {isParent ? (
         <GCard>

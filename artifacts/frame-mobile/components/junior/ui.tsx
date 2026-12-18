@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, RefreshControl } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Screen, Button } from "@/components/entry";
-import { palette, radius } from "@/constants/entryTheme";
+import { fonts, palette, radius } from "@/constants/entryTheme";
 import { RoleBar } from "@/components/junior/RoleBar";
 
 /** One spacing / type scale for every parent, coach and gym screen. */
@@ -127,21 +127,21 @@ export function Stat({ value, label }: { value: string | number; label: string }
 }
 
 const s = StyleSheet.create({
-  title: { color: palette.text, fontSize: type.title, fontWeight: "700" },
+  title: { color: palette.text, fontFamily: fonts.semi, fontSize: type.title, lineHeight: 34, letterSpacing: -0.8 },
   card: { backgroundColor: "#121316", borderRadius: radius.lg, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", padding: space.card, gap: space.inner },
-  h: { color: palette.text, fontSize: type.h, fontWeight: "600" },
-  t: { color: palette.text, fontSize: type.body, lineHeight: 21 },
-  section: { color: palette.textMid, fontSize: type.label, letterSpacing: 1.2, textTransform: "uppercase", marginTop: 6 },
+  h: { color: palette.text, fontFamily: fonts.semi, fontSize: type.h, lineHeight: 22, letterSpacing: -0.2 },
+  t: { color: palette.text, fontFamily: fonts.regular, fontSize: type.body, lineHeight: 21 },
+  section: { color: palette.textMid, fontFamily: fonts.semi, fontSize: type.label, letterSpacing: 1.2, textTransform: "uppercase", marginTop: 6 },
   stepRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  stepNo: { color: palette.gold, fontSize: type.body, fontWeight: "700", width: 18 },
+  stepNo: { color: palette.gold, fontFamily: fonts.semi, fontSize: type.body, lineHeight: 21, width: 18 },
   pill: { alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  pillText: { fontSize: type.small, fontWeight: "600" },
+  pillText: { fontFamily: fonts.semi, fontSize: type.small, lineHeight: 18 },
   seg: { flexDirection: "row", backgroundColor: "#121316", borderRadius: 999, padding: 3, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" },
   segItem: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 999 },
   segOn: { backgroundColor: palette.gold },
-  segText: { color: palette.textMid, fontSize: type.small, fontWeight: "600" },
+  segText: { color: palette.textMid, fontFamily: fonts.semi, fontSize: type.small, lineHeight: 18 },
   stat: { flex: 1, minWidth: 90 },
-  statV: { color: palette.text, fontSize: 24, fontWeight: "700" },
-  statL: { color: palette.textMid, fontSize: type.small },
+  statV: { color: palette.text, fontFamily: fonts.semi, fontSize: 24, lineHeight: 30, fontVariant: ["tabular-nums"] },
+  statL: { color: palette.textMid, fontFamily: fonts.regular, fontSize: type.small, lineHeight: 18 },
   notice: { backgroundColor: palette.goldWash, borderColor: palette.goldHair, borderWidth: 1, borderRadius: 14, padding: 12 },
 });

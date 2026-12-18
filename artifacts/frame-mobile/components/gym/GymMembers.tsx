@@ -5,7 +5,7 @@ import { Button } from "@/components/entry";
 import { fonts, palette, radius } from "@/constants/entryTheme";
 import { gymErrorMessage, useGymManage, useGymMembers } from "@/hooks/useGym";
 import { formatCode, joinedLabel, plural, type Gym } from "@/lib/gym";
-import { GCard, GText, confirmAction, g } from "./parts";
+import { GCard, GText, RolePill, confirmAction, g } from "./parts";
 
 /** Managers only (gym.canManage): the join code, rotating it, and the member list with remove. */
 export function GymMembers({ gym }: { gym: Gym }) {
@@ -39,8 +39,7 @@ export function GymMembers({ gym }: { gym: Gym }) {
 
       <GCard style={{ paddingHorizontal: 0, paddingBottom: 4, gap: 0 }}>
         <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-          <GText style={g.h}>Members</GText>
-          <GText style={g.meta}>{plural(list.length || gym.memberCount, "member")}</GText>
+          <GText style={g.h}>{plural(list.length || gym.memberCount, "member")}</GText>
         </View>
         {members.isPending ? (
           <ActivityIndicator color={palette.gold} style={{ marginVertical: 20 }} />
@@ -57,9 +56,11 @@ export function GymMembers({ gym }: { gym: Gym }) {
               </View>
               <View style={{ flex: 1 }}>
                 <GText numberOfLines={1}>{m.name}</GText>
-                <GText style={g.meta}>{m.isOwner ? "Owner" : joinedLabel(m.joinedAt) || "Member"}</GText>
+                <GText style={g.meta}>{joinedLabel(m.joinedAt) || (m.isOwner ? "Started the gym" : "Member")}</GText>
               </View>
-              {!m.isOwner ? (
+              {m.isOwner ? (
+                <RolePill label="Owner" a11yLabel="Gym owner" style={{ alignSelf: "center" }} />
+              ) : (
                 <Pressable
                   onPress={() => remove(m.fighterId, m.name)}
                   disabled={removeMember.isPending}
@@ -70,7 +71,7 @@ export function GymMembers({ gym }: { gym: Gym }) {
                 >
                   <Feather name="user-x" size={16} color={palette.textMid} />
                 </Pressable>
-              ) : null}
+              )}
             </View>
           ))
         )}

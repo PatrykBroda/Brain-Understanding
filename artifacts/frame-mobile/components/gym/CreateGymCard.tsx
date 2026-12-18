@@ -31,8 +31,8 @@ export function CreateGymCard({ onCancel }: { onCancel: () => void }) {
       <Field label="Gym name" value={name} onChangeText={setName} maxLength={50} placeholder="e.g. Tiger Muay Thai" {...LABEL_TEXT} />
       <Field label="Tagline (optional)" value={tagline} onChangeText={setTagline} maxLength={120} {...FREE_TEXT} />
       <View style={{ gap: 8 }}>
-        <GText style={g.label}>Colour</GText>
-        <View style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>
+        <GText style={g.label}>{`Colour: ${preset.label}`}</GText>
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
           {GYM_COLOR_PRESETS.map((p, i) => (
             <Pressable
               key={p.label}
@@ -40,16 +40,20 @@ export function CreateGymCard({ onCancel }: { onCancel: () => void }) {
               accessibilityRole="radio"
               accessibilityLabel={p.label}
               accessibilityState={{ selected: color === i }}
-              hitSlop={6}
+              hitSlop={4}
+              // A white ring with a gap marks the pick; a gold border vanished against the gold swatch.
               style={{
-                width: 32,
-                height: 32,
-                borderRadius: 16,
-                backgroundColor: p.primary,
+                width: 40,
+                height: 40,
+                borderRadius: 20,
                 borderWidth: 2,
-                borderColor: color === i ? palette.gold : palette.borderStrong,
+                borderColor: color === i ? palette.textHi : "transparent",
+                alignItems: "center",
+                justifyContent: "center",
               }}
-            />
+            >
+              <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: p.primary, borderWidth: 1, borderColor: palette.borderStrong }} />
+            </Pressable>
           ))}
         </View>
       </View>

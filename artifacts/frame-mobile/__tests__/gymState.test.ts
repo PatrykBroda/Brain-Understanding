@@ -45,3 +45,10 @@ describe("roleGymAction: the Parent/Coach views see a code-gym membership", () =
     expect(roleGymAction(undefined)).toBeNull();
   });
 });
+
+describe("myGymState: explicit server answer beats a stale /junior/me club", () => {
+  it("GET /gym says null (just left) while a club is still cached -> none, not a stuck member", () => {
+    const s = myGymState({ data: { gym: null }, isError: false, isPending: false }, { id: 1, name: "Carlson Gracie Thalang Phuket", role: "member" });
+    expect(s.status).toBe("none");
+  });
+});
