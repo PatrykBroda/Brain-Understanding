@@ -12,6 +12,7 @@ import {
 } from "@workspace/db";
 import { and, asc, count, countDistinct, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import {
+  formatGymCode,
   generateGymCode,
   isHexColor,
   readableOn,
@@ -256,4 +257,44 @@ export async function noFighterBody(userId: string): Promise<{ error: string; co
     };
   }
   return { error: "Finish setting up your profile first.", code: "NO_FIGHTER" };
+}
+
+/** One row of GET /gyms/:id/members (managers only). Display-safe fields only: never email, DOB or weight. */
+export type GymMemberDTO = {
+  fighterId: number;
+  name: string;
+  joinedAt: string | null;
+  /** True for the gym owner (was hard-coded false before; kept for installed builds). */
+  isOwner: boolean;
+  role: GymRole;
+  leaderboardVisible: boolean;
+};
+
+export function memberDTO(
+  r: { fighterId: number; userId: string | null; name: string; joinedAt: Date | null; leaderboardVisible: boolean },
+  gym: Pick<GymClub, "ownerUserId">,
+): GymMemberDTO {
+  const isOwner = gym.ownerUserId != null && r.userId === gym.ownerUserId;
+  return {
+    fighterId: r.fighterId,
+    name: r.name.trim() || "Fighter",
+    joinedAt: r.joinedAt?.toISOString() ?? null,
+    isOwner,
+    role: isOwner ? "owner" : "member",
+    leaderboardVisible: r.leaderboardVisible,
+  };
+}
+
+/**
+ * The gym this user owns, for the 409 ALREADY_OWNER answer: "You already own X, rejoin with its code".
+ * Only ever returned to the owner themself, so the code is included.
+ */
+export type OwnedGymRef = { id: number; name: string; code: string; codeDisplay: string };
+export async function ownedGymRef(userId: string): Promise<OwnedGymRef | null> {
+  const [g] = await db
+    .select({ id: gymClubsTable.id, name: gymClubsTable.name, code: gymClubsTable.code })
+    .from(gymClubsTable)
+    .where(eq(gymClubsTable.ownerUserId, userId))
+    .limit(1);
+  return g ? { id: g.id, name: g.name, code: g.code, codeDisplay: formatGymCode(g.code) } : null;
 }

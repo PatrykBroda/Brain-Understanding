@@ -3,8 +3,9 @@ import { Alert } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost } from "@/lib/api";
 import { Button } from "@/components/entry";
-import { Card, EmptyCard, ErrorBox, H, Notice, Page, Section, T, errMsg } from "@/components/junior/ui";
+import { Card, EmptyCard, ErrorBox, H, Page, Section, T, errMsg } from "@/components/junior/ui";
 import { useCoachGym } from "@/hooks/useCoachGym";
+import { CoachNotStaff } from "@/components/gym/GymSummaryCard";
 import { ageLabel } from "@/lib/junior";
 
 interface Req { id: string; kind?: "junior" | "member"; childId: string | null; displayName: string; birthYearMonth: string | null }
@@ -13,7 +14,7 @@ interface Kid { id: string; displayName: string; birthYearMonth: string; groupId
 
 export default function CoachChildren() {
   const qc = useQueryClient();
-  const { gymId, loading } = useCoachGym();
+  const { gymId, club, loading } = useCoachGym();
   const enabled = !!gymId;
   const reqs = useQuery({ queryKey: ["junior", "requests", gymId], queryFn: () => apiGet<{ requests: Req[] }>(`/junior/gyms/${gymId}/membership-requests`), enabled });
   const groups = useQuery({ queryKey: ["junior", "groups", gymId], queryFn: () => apiGet<{ groups: Group[] }>(`/junior/gyms/${gymId}/groups`), enabled });
@@ -26,7 +27,7 @@ export default function CoachChildren() {
     onError: (e) => Alert.alert("Could not update", errMsg(e)),
   });
 
-  if (!loading && !gymId) return <Page title="Children"><Notice>You are not on a gym's staff yet.</Notice></Page>;
+  if (!loading && !gymId) return <Page title="Children"><CoachNotStaff club={club} what="children and join requests" /></Page>;
   if (kids.isError) return <Page title="Children"><ErrorBox error={kids.error} retry={() => void kids.refetch()} /></Page>;
   const groupName = (id: string | null) => groups.data?.groups.find((g) => g.id === id)?.name ?? "No group";
   return (

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { myGymState, type ChatMessage, type ChatPage, type Gym, type Leaderboard, type MyGymResponse, type MyGymState } from "@/lib/gym";
+import { myGymState, type ChatMessage, type ChatPage, type Gym, type GymMember, type GymRole, type Leaderboard, type MyGymResponse, type MyGymState } from "@/lib/gym";
 import type { JuniorMe } from "@/lib/junior";
 
 const KEY = ["gym"];
@@ -129,4 +129,47 @@ export function useGymChat(enabled: boolean) {
   }, [messages]);
 
   return { messages, hasMore, canModerate, loaded, failed, send, remove, loadOlder };
+}
+
+/**
+ * After a join/create, write the server's answer straight into the "my gym" cache so the screen switches to the hub
+ * at once (useGymActions' invalidation still refetches the full answer, incl. membership).
+ */
+export function usePrimeMyGym() {
+  const qc = useQueryClient();
+  const { userId } = useAuth();
+  return useCallback(
+    (gym: Gym, role: GymRole) => {
+      qc.setQueryData<MyGymResponse>([...KEY, "me", userId], (prev) => ({
+        gym,
+        membership: { role, joinedAt: new Date().toISOString(), leaderboardVisible: prev?.membership?.leaderboardVisible ?? true },
+      }));
+    },
+    [qc, userId],
+  );
+}
+
+/** GET /gyms/:id/members: managers only (owner / site admin); everyone else gets 404, so gate on gym.canManage. */
+export function useGymMembers(gymId: number | null | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, "members", gymId],
+    queryFn: () => apiGet<{ members: GymMember[] }>(`/gyms/${gymId}/members`),
+    enabled: enabled && gymId != null,
+  });
+}
+
+/** Manager actions: remove a member, rotate the join code (the old code stops working, members stay in). */
+export function useGymManage(gymId: number | null | undefined) {
+  const qc = useQueryClient();
+  const refresh = () => void qc.invalidateQueries({ queryKey: KEY });
+  return {
+    removeMember: useMutation({
+      mutationFn: (fighterId: number) => apiDelete<{ ok: true }>(`/gyms/${gymId}/members/${fighterId}`),
+      onSuccess: refresh,
+    }),
+    rotateCode: useMutation({
+      mutationFn: () => apiPost<{ gym: Gym; codeDisplay: string }>(`/gyms/${gymId}/rotate-code`),
+      onSuccess: refresh,
+    }),
+  };
 }

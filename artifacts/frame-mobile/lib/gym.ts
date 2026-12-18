@@ -126,3 +126,142 @@ export function gymRouteFor(s: MyGymState): "/gym" | "/join-gym" | null {
   if (s.status === "none") return "/join-gym";
   return null;
 }
+
+// ── Gym hub presentation helpers (pure, unit-tested in __tests__/gymHub.test.ts) ──────────────────────────────
+
+/** "1 mission", "2 missions". `many` defaults to one + "s". */
+export function plural(n: number, one: string, many: string = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "3 missions · 1 check-in" for a leaderboard row. */
+export function scoreBreakdown(r: { missionsDone: number; checkinDays: number }): string {
+  return `${plural(r.missionsDone, "mission")} · ${plural(r.checkinDays, "check-in")}`;
+}
+
+/** Code field while typing: "4829" -> "482 9", "482917" -> "482 917". Input must already be digits only. */
+export function formatCodeTyping(digits: string): string {
+  const d = cleanCodeInput(digits);
+  return d.length > 3 ? `${d.slice(0, 3)} ${d.slice(3)}` : d;
+}
+
+/** The text sent through the share sheet. */
+export function gymShareText(gymName: string, code: string): string {
+  return `Join ${gymName.trim()} on FRAME with code ${formatCode(cleanCodeInput(code))}`;
+}
+
+/** Pill on the gym header. Owner from the server's membership; canManage without ownership = staff/admin ("Coach"). */
+export type GymRoleLabel = "Owner" | "Coach" | "Member";
+export function gymRoleLabel(role: GymRole | null | undefined, canManage: boolean | undefined): GymRoleLabel {
+  if (role === "owner") return "Owner";
+  if (canManage) return "Coach";
+  return "Member";
+}
+
+export type GymTab = "overview" | "chat" | "board" | "members";
+/** Hub tabs. "Members" only for people who can manage the gym (the server 404s everyone else). */
+export function gymTabs(canManage: boolean): { key: GymTab; label: string }[] {
+  const t: { key: GymTab; label: string }[] = [
+    { key: "overview", label: "Overview" },
+    { key: "chat", label: "Chat" },
+    { key: "board", label: "Leaderboard" },
+  ];
+  if (canManage) t.push({ key: "members", label: "Members" });
+  return t;
+}
+
+/** Top-3 badge tone. */
+export function podiumTone(rank: number): "gold" | "silver" | "bronze" | null {
+  return rank === 1 ? "gold" : rank === 2 ? "silver" : rank === 3 ? "bronze" : null;
+}
+
+/** Brand colour as a thin accent on the dark UI. Near-black brand colours (the "Black" preset) would vanish: use silver. */
+export function brandAccent(primary: string | null | undefined, fallback = "#C9CDD2"): string {
+  const c = safeColor(primary, "");
+  if (!c) return fallback;
+  const n = parseInt(c.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return lum < 0.18 ? fallback : c;
+}
+
+/** "Carlson Gracie Thalang" -> "CG" (monogram when no logo is uploaded). */
+export function gymInitials(name: string): string {
+  const w = name.trim().split(/\s+/).filter(Boolean);
+  return ((w[0]?.[0] ?? "") + (w[1]?.[0] ?? "")).toUpperCase() || "G";
+}
+
+/**
+ * Parent/coach-only accounts get 404 NO_FIGHTER with reason ATHLETE_VIEW_REQUIRED. ApiError keeps `code` and the
+ * message but not `reason`, so the message is the fallback signal.
+ */
+export function needsAthleteView(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: unknown; reason?: unknown; message?: unknown };
+  if (e.reason === "ATHLETE_VIEW_REQUIRED") return true;
+  return e.code === "NO_FIGHTER" && typeof e.message === "string" && /athlete view/i.test(e.message);
+}
+
+/** The author or a moderator (owner / site admin) may delete a message. */
+export function canDeleteMessage(m: Pick<ChatMessage, "author">, canModerate: boolean): boolean {
+  return canModerate || m.author.isMe;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+/** Chat day separator in the device's local time: "Today", "Yesterday", "Mon 14 Dec" (year added when not this year). */
+export function chatDayLabel(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  if (dayKey(d) === dayKey(now)) return "Today";
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (dayKey(d) === dayKey(y)) return "Yesterday";
+  const base = `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === now.getFullYear() ? base : `${base} ${d.getFullYear()}`;
+}
+
+/** "09:51" in the device's local time (24h, zero-padded: no locale surprises). */
+export function chatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export type ChatRow = { kind: "day"; key: string; label: string } | { kind: "msg"; key: string; message: ChatMessage };
+/** Messages (oldest first) with a day separator before the first message of each local day. */
+export function withDaySeparators(messages: ChatMessage[], now: Date = new Date()): ChatRow[] {
+  const out: ChatRow[] = [];
+  let last = "";
+  for (const m of messages) {
+    const d = new Date(m.createdAt);
+    const k = Number.isNaN(d.getTime()) ? "?" : dayKey(d);
+    if (k !== last) {
+      out.push({ kind: "day", key: `day-${k}`, label: chatDayLabel(m.createdAt, now) });
+      last = k;
+    }
+    out.push({ kind: "msg", key: `m-${m.id}`, message: m });
+  }
+  return out;
+}
+
+/** "This week" card copy from the leaderboard's `me`. */
+export function weekSummary(me: Leaderboard["me"] | null | undefined): { headline: string; detail: string } {
+  if (!me) return { headline: "Not on the board yet", detail: "Tick off a mission or check in to get on this week's leaderboard." };
+  const breakdown = scoreBreakdown(me);
+  if (me.hidden) return { headline: "You're hidden", detail: `${breakdown} this week. Turn on "Show me" in Leaderboard to appear.` };
+  if (me.rank == null || me.score === 0) return { headline: "No points yet", detail: "Tick off a mission or check in to get on this week's leaderboard." };
+  return { headline: `#${me.rank} this week`, detail: `${plural(me.score, "point")} · ${breakdown}` };
+}
+
+/** GET /gyms/:id/members row (managers only). */
+export type GymMember = { fighterId: number; name: string; joinedAt: string | null; isOwner: boolean };
+
+/** "Joined 3 Dec" / "Joined 3 Dec 2025" / "" for a member row. */
+export function joinedLabel(iso: string | null, now: Date = new Date()): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `Joined ${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`}`;
+}

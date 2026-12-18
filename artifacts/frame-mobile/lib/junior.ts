@@ -179,3 +179,112 @@ export function recapLine(r: { sessionsLogged: number; classesHeld: number }): s
   const nl = Math.max(0, r.classesHeld - r.sessionsLogged);
   return `${r.sessionsLogged} logged of ${r.classesHeld} classes${nl > 0 ? ` (${nl} not logged)` : ""}`;
 }
+
+// ── Gym entry points (role views + /join-gym) ────────────────────────────────
+// Two gym systems exist: code gyms ("clubs": your own account, chat, leaderboard) and junior-portal gyms (kids'
+// places, coach staff rights). These helpers only decide what to show; the server still decides access.
+
+/** Lower case, no accents, punctuation folded to single spaces: "Carlson-Gracie  Thalang" == "carlson gracie thalang". */
+export function normGymName(s: string | null | undefined): string {
+  return (s ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** One gym in /join-gym search: the code gym, the junior-portal gym, or both when they are the same place. */
+export interface MergedGymHit<C extends { id: number; name: string; city: string | null }, J extends { id: string; name: string; city: string | null }> {
+  key: string;
+  name: string;
+  city: string | null;
+  club: C | null;
+  junior: J | null;
+}
+
+/**
+ * Merge the /junior/gym-search `clubs` and `gyms` lists so the same gym never shows twice with two unexplained
+ * buttons. Same normalised name merges, unless both have a city and the cities differ (two branches). Each
+ * entry merges at most once. Order: server order of clubs, then junior gyms that had no club partner.
+ */
+export function mergeGymHits<C extends { id: number; name: string; city: string | null }, J extends { id: string; name: string; city: string | null }>(
+  clubs: readonly C[] | null | undefined,
+  gyms: readonly J[] | null | undefined,
+): MergedGymHit<C, J>[] {
+  const left = [...(gyms ?? [])];
+  const out: MergedGymHit<C, J>[] = [];
+  for (const c of clubs ?? []) {
+    const n = normGymName(c.name);
+    const cc = normGymName(c.city);
+    const i = left.findIndex((g) => {
+      if (normGymName(g.name) !== n || !n) return false;
+      const gc = normGymName(g.city);
+      return !cc || !gc || cc === gc;
+    });
+    const j = i >= 0 ? left.splice(i, 1)[0]! : null;
+    out.push({ key: `club-${c.id}${j ? `+gym-${j.id}` : ""}`, name: c.name, city: c.city || j?.city || null, club: c, junior: j });
+  }
+  for (const g of left) out.push({ key: `gym-${g.id}`, name: g.name, city: g.city, club: null, junior: g });
+  return out;
+}
+
+/** "Owner" / "Member" for the gym card. Junior staff show as "Coach" (or "Admin"). */
+export function gymRoleLabel(role: "owner" | "member" | "coach" | "admin" | null | undefined): string {
+  switch (role) {
+    case "owner": return "Owner";
+    case "coach": return "Coach";
+    case "admin": return "Admin";
+    default: return "Member";
+  }
+}
+
+/** "7 members · Owner" (count omitted when unknown, e.g. a /junior/me club without the full gym). */
+export function gymMetaLine(memberCount: number | null | undefined, roleLabel: string): string {
+  if (typeof memberCount !== "number" || memberCount < 0) return roleLabel;
+  return `${memberCount} ${memberCount === 1 ? "member" : "members"} · ${roleLabel}`;
+}
+
+/** "CG" for "Carlson Gracie Thalang Phuket": the tile shown until a logo is uploaded. */
+export function gymInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w));
+  return words.slice(0, 2).map((w) => w.replace(/[^A-Za-z0-9]/g, "").charAt(0).toUpperCase()).join("") || "G";
+}
+
+export type ChildGymLine =
+  | { childId: string; name: string; kind: "approved"; gymId: string; gymName: string }
+  | { childId: string; name: string; kind: "pending"; gymId: string; gymName: string }
+  | { childId: string; name: string; kind: "none" };
+
+/** Where each child trains (from /junior/me children). A rejected request counts as "no gym yet". */
+export function childGymLines(me: Pick<JuniorMe, "children"> | null | undefined): ChildGymLine[] {
+  return (me?.children ?? []).map((c) => {
+    const m = c.membership;
+    if (m && (m.status === "approved" || m.status === "pending")) {
+      return { childId: c.id, name: c.displayName, kind: m.status, gymId: m.gymId, gymName: m.gymName };
+    }
+    return { childId: c.id, name: c.displayName, kind: "none" as const };
+  });
+}
+
+/**
+ * The "Join a gym" first step is done once any gym is known for this person: their own code gym, junior staff,
+ * or (parent) a child with an approved or pending place. Never asks for a code again once one of these exists.
+ */
+export function gymStepDone(input: { myGym?: "loading" | "error" | "none" | "member"; me?: Pick<JuniorMe, "staff" | "children" | "club"> | null; role: "parent" | "coach" | "athlete" }): boolean {
+  const { me, role } = input;
+  if (role === "parent") return childGymLines(me).some((c) => c.kind !== "none");
+  if (input.myGym === "member" || me?.club) return true;
+  return (me?.staff?.length ?? 0) > 0;
+}
+
+/**
+ * The server answers a code join from a parent- or coach-only account (no athlete profile) with NO_FIGHTER and
+ * reason ATHLETE_VIEW_REQUIRED. Older clients only see `code`, so either one means "switch to the Athlete view".
+ */
+export function needsAthleteView(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: unknown; reason?: unknown };
+  return e.reason === "ATHLETE_VIEW_REQUIRED" || e.code === "ATHLETE_VIEW_REQUIRED" || e.code === "NO_FIGHTER";
+}

@@ -12,7 +12,9 @@ import {
   freshCode,
   isSiteAdmin,
   leaderboard,
+  memberDTO,
   membershipOf,
+  ownedGymRef,
   noFighterBody,
   toBrand,
   toDTO,
@@ -334,7 +336,7 @@ router.post("/gyms", async (req, res) => {
     const code = await freshCode();
     const created = await db.transaction(async (tx) => {
       const [owned] = await tx.select({ id: gymClubsTable.id }).from(gymClubsTable).where(eq(gymClubsTable.ownerUserId, req.userId!)).limit(1);
-      if (owned) return { err: "ALREADY_OWNER" as const };
+      if (owned) return { err: "ALREADY_OWNER" as const, ownedId: owned.id };
       const [dupe] = await tx
         .select({ id: gymClubsTable.id })
         .from(gymClubsTable)
@@ -354,7 +356,12 @@ router.post("/gyms", async (req, res) => {
     });
     if ("err" in created) {
       if (created.err === "ALREADY_OWNER") {
-        res.status(409).json({ error: "You already own a gym. Rejoin it with its code instead of creating another.", code: "ALREADY_OWNER" });
+        // `ownedGym` (additive): which gym, and its code — the requester owns it, so they may see the code.
+        res.status(409).json({
+          error: "You already own a gym. Rejoin it with its code instead of creating another.",
+          code: "ALREADY_OWNER",
+          ownedGym: await ownedGymRef(req.userId!),
+        });
       } else {
         res.status(409).json({ error: "A gym with that name already exists.", code: "NAME_TAKEN" });
       }
@@ -373,6 +380,7 @@ router.post("/gyms", async (req, res) => {
       res.status(409).json({
         error: owner ? "You already own a gym." : "A gym with that name already exists.",
         code: owner ? "ALREADY_OWNER" : "NAME_TAKEN",
+        ...(owner ? { ownedGym: await ownedGymRef(req.userId!) } : {}),
       });
       return;
     }
@@ -401,16 +409,23 @@ router.delete("/gyms/:id", async (req, res) => {
   res.json({ ok: true });
 });
 
-// GET /gyms/:id/members — managers: display name + joined date only
+// GET /gyms/:id/members — managers: display name, joined date, role and leaderboard visibility only
+// (never email, DOB, weight). `role` and `leaderboardVisible` are additive; `isOwner` is true for the gym owner.
 router.get("/gyms/:id/members", async (req, res) => {
   const gym = await managed(req, res);
   if (!gym) return;
   const rows = await db
-    .select({ fighterId: fightersTable.id, name: fightersTable.name, joinedAt: fightersTable.gymJoinedAt })
+    .select({
+      fighterId: fightersTable.id,
+      userId: fightersTable.userId,
+      name: fightersTable.name,
+      joinedAt: fightersTable.gymJoinedAt,
+      leaderboardVisible: fightersTable.gymLeaderboardVisible,
+    })
     .from(fightersTable)
     .where(eq(fightersTable.gymId, gym.id))
     .orderBy(asc(fightersTable.id));
-  res.json({ members: rows.map((r) => ({ fighterId: r.fighterId, name: r.name.trim() || "Fighter", joinedAt: r.joinedAt?.toISOString() ?? null, isOwner: false })) });
+  res.json({ members: rows.map((r) => memberDTO(r, gym)) });
 });
 
 // DELETE /gyms/:id/members/:fighterId — managers remove a member (they can rejoin with the code unless it is rotated)

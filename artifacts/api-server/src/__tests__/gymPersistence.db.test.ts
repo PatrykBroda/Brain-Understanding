@@ -171,3 +171,63 @@ describe("a Parent/Coach-only account (no athlete profile) gets an accurate answ
     expect(await db.select().from(fightersTable).where(eq(fightersTable.userId, coachOnly.id))).toHaveLength(0);
   });
 });
+
+describe("members list: isOwner/role are real (was hard-coded false)", () => {
+  it("owner row is isOwner + role owner, members are role member; display-safe fields only", async () => {
+    const { owner, gym } = await makeGym("OwnerF");
+    const u = await mkUser("MemberF");
+    await call(u, "POST", "/gym/join", { code: gym.code });
+    await call(u, "PATCH", "/gym/membership", { leaderboardVisible: false });
+
+    const r = await call(owner, "GET", `/gyms/${gym.id}/members`);
+    expect(r.status).toBe(200);
+    const byName = Object.fromEntries(r.json.members.map((m: any) => [m.name, m]));
+    expect(byName["OwnerF"]).toMatchObject({ isOwner: true, role: "owner", leaderboardVisible: true });
+    expect(byName["MemberF"]).toMatchObject({ isOwner: false, role: "member", leaderboardVisible: false });
+    expect(typeof byName["MemberF"].joinedAt).toBe("string");
+    for (const m of r.json.members) {
+      expect(Object.keys(m).sort()).toEqual(["fighterId", "isOwner", "joinedAt", "leaderboardVisible", "name", "role"]);
+    }
+    // GET /gym membership agrees with canManage for both.
+    const o = (await call(owner, "GET", "/gym")).json;
+    expect(o.membership.role).toBe("owner");
+    expect(o.gym.canManage).toBe(true);
+    const m = (await call(u, "GET", "/gym")).json;
+    expect(m.membership.role).toBe("member");
+    expect(m.gym.canManage).toBe(false);
+  });
+});
+
+describe("owner leaves their gym", () => {
+  it("GET /gym is null for them, create says ALREADY_OWNER with ownedGym (incl. code), and the code rejoins as owner", async () => {
+    const { owner, gym } = await makeGym("OwnerG");
+    expect((await call(owner, "POST", "/gym/leave")).status).toBe(200);
+    expect((await call(owner, "GET", "/gym")).json).toEqual({ gym: null, membership: null });
+
+    const again = await call(owner, "POST", "/gyms", { name: `Second Gym G ${tag}` });
+    expect(again.status).toBe(409);
+    expect(again.json.code).toBe("ALREADY_OWNER"); // unchanged for old builds
+    expect(again.json.error).toMatch(/already own/);
+    expect(again.json.ownedGym).toEqual({
+      id: gym.id,
+      name: gym.name,
+      code: gym.code,
+      codeDisplay: `${gym.code.slice(0, 3)} ${gym.code.slice(3)}`,
+    });
+
+    expect((await call(owner, "POST", "/gym/join", { code: again.json.ownedGym.code })).status).toBe(200);
+    const back = (await call(owner, "GET", "/gym")).json;
+    expect(back.gym.id).toBe(gym.id);
+    expect(back.membership.role).toBe("owner");
+    expect(back.gym.canManage).toBe(true);
+  });
+
+  it("NAME_TAKEN 409 carries no ownedGym", async () => {
+    const { gym } = await makeGym("OwnerH");
+    const other = await mkUser("OtherH");
+    const r = await call(other, "POST", "/gyms", { name: gym.name });
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe("NAME_TAKEN");
+    expect(r.json.ownedGym).toBeUndefined();
+  });
+});

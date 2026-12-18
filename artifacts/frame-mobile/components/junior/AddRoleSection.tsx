@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { Button } from "@/components/entry";
 import { markFirstSteps } from "@/components/junior/FirstSteps";
-import { useRouter } from "expo-router";
 import { RoleBar } from "@/components/junior/RoleBar";
 import { useRoleSwitch } from "@/components/junior/useRoleSwitch";
 import type { JuniorMe } from "@/lib/junior";
@@ -23,7 +22,6 @@ export function AddRoleSection() {
     staleTime: 5 * 60_000,
   });
   const me = useQuery<JuniorMe>({ queryKey: ["junior", "me"], queryFn: () => apiGet<JuniorMe>("/junior/me"), enabled: config.data?.enabled === true, retry: false });
-  const router = useRouter();
   const [picked, setPicked] = useState<"parent" | "coach" | null>(null);
   const { switchTo, busy, consentModal } = useRoleSwitch();
 
@@ -36,13 +34,7 @@ export function AddRoleSection() {
       <Text style={s.title}>{options.length ? "Add a view" : "Switch view"}</Text>
       <Text style={s.sub}>Same account, same login. Switch any time.</Text>
       <RoleBar current="athlete" />
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Join a gym</Text>
-        <Text style={s.cardLine}>Search for a gym and send a request. The gym approves it.</Text>
-        <View style={{ marginTop: 10 }}>
-          <Button title="Join a gym" variant="secondary" onPress={() => router.push("/join-gym" as never)} />
-        </View>
-      </View>
+      {/* The gym itself is the "Your gym" card at the top of the profile (GymSummaryCard): not repeated here. */}
       {options.map((o) => (
         <View key={o.role} style={[s.card, picked === o.role && s.cardOn]}>
           <Pressable onPress={() => setPicked(picked === o.role ? null : o.role)} accessibilityRole="button" accessibilityLabel={o.title}>
