@@ -2,18 +2,32 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import type { ChatMessage, ChatPage, Gym, Leaderboard } from "@/lib/gym";
+import { myGymState, type ChatMessage, type ChatPage, type Gym, type GymMember, type GymRole, type Leaderboard, type MyGymResponse, type MyGymState } from "@/lib/gym";
+import type { JuniorMe } from "@/lib/junior";
 
 const KEY = ["gym"];
 
+/** GET /gym for the signed-in user. Keyed by user id so one account never sees another's cached gym. */
 export function useGym() {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, userId } = useAuth();
   return useQuery({
-    queryKey: KEY,
-    queryFn: () => apiGet<{ gym: Gym | null }>("/gym"),
-    enabled: !!isSignedIn,
+    queryKey: [...KEY, "me", userId],
+    queryFn: () => apiGet<MyGymResponse>("/gym"),
+    enabled: !!isSignedIn && !!userId,
     staleTime: 60_000,
   });
+}
+
+/**
+ * "Am I in a gym, and as what?" from server data only (GET /gym, plus /junior/me `club` if already cached).
+ * status is "loading" / "error" while unknown: never show the join/code screen for those.
+ */
+export function useMyGym(): MyGymState & { refetch: () => void } {
+  const q = useGym();
+  // Subscribe (no fetch of its own) so a /junior/me update re-renders the caller.
+  const me = useQuery<JuniorMe>({ queryKey: ["junior", "me"], queryFn: () => apiGet<JuniorMe>("/junior/me"), enabled: false });
+  const club = me.data?.club ?? null;
+  return { ...myGymState(q, club), refetch: () => void q.refetch() };
 }
 
 export function useLeaderboard(windowDays: 7 | 30, enabled: boolean) {
@@ -34,6 +48,8 @@ export function useGymActions() {
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: KEY });
     void qc.invalidateQueries({ queryKey: ["fighter"] });
+    // /junior/me carries `club`: the Parent/Coach views must see a join/leave at once.
+    void qc.invalidateQueries({ queryKey: ["junior", "me"] });
   };
   return {
     join: useMutation({
@@ -114,4 +130,47 @@ export function useGymChat(enabled: boolean) {
   }, [messages]);
 
   return { messages, hasMore, canModerate, loaded, failed, send, remove, loadOlder };
+}
+
+/**
+ * After a join/create, write the server's answer straight into the "my gym" cache so the screen switches to the hub
+ * at once (useGymActions' invalidation still refetches the full answer, incl. membership).
+ */
+export function usePrimeMyGym() {
+  const qc = useQueryClient();
+  const { userId } = useAuth();
+  return useCallback(
+    (gym: Gym, role: GymRole) => {
+      qc.setQueryData<MyGymResponse>([...KEY, "me", userId], (prev) => ({
+        gym,
+        membership: { role, joinedAt: new Date().toISOString(), leaderboardVisible: prev?.membership?.leaderboardVisible ?? true },
+      }));
+    },
+    [qc, userId],
+  );
+}
+
+/** GET /gyms/:id/members: managers only (owner / site admin); everyone else gets 404, so gate on gym.canManage. */
+export function useGymMembers(gymId: number | null | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [...KEY, "members", gymId],
+    queryFn: () => apiGet<{ members: GymMember[] }>(`/gyms/${gymId}/members`),
+    enabled: enabled && gymId != null,
+  });
+}
+
+/** Manager actions: remove a member, rotate the join code (the old code stops working, members stay in). */
+export function useGymManage(gymId: number | null | undefined) {
+  const qc = useQueryClient();
+  const refresh = () => void qc.invalidateQueries({ queryKey: KEY });
+  return {
+    removeMember: useMutation({
+      mutationFn: (fighterId: number) => apiDelete<{ ok: true }>(`/gyms/${gymId}/members/${fighterId}`),
+      onSuccess: refresh,
+    }),
+    rotateCode: useMutation({
+      mutationFn: () => apiPost<{ gym: Gym; codeDisplay: string }>(`/gyms/${gymId}/rotate-code`),
+      onSuccess: refresh,
+    }),
+  };
 }

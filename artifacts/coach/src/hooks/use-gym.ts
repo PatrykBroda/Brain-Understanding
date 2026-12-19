@@ -1,16 +1,39 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { gymApi, type ChatMessage } from "@/lib/gym";
+import { useAuth } from "@/context/auth-context";
+import { gymApi, myGymState, type ChatMessage } from "@/lib/gym";
 
+/**
+ * GET /gym, scoped to the signed-in user (a cached gym can never leak into another account's session).
+ * Every key starts with "gym", so invalidating ["gym"] still refreshes all of them.
+ */
 export function useGym() {
-  return useQuery({ queryKey: ["gym"], queryFn: () => gymApi.get(), staleTime: 60_000 });
+  const { userId } = useAuth();
+  return useQuery({ queryKey: ["gym", "me", userId], queryFn: () => gymApi.get(), enabled: !!userId, staleTime: 60_000 });
+}
+
+/** useGym() reduced to loading / error / none / member. Render the join form only for "none". */
+export function useMyGym() {
+  const q = useGym();
+  return { ...myGymState(q), refetch: q.refetch, isFetching: q.isFetching };
 }
 
 export function useLeaderboard(windowDays: 7 | 30, enabled: boolean) {
+  const { userId } = useAuth();
   return useQuery({
-    queryKey: ["gym", "leaderboard", windowDays],
+    queryKey: ["gym", "leaderboard", userId, windowDays],
     queryFn: () => gymApi.leaderboard(windowDays),
-    enabled,
+    enabled: enabled && !!userId,
+  });
+}
+
+/** Managers only (owner / site admin). */
+export function useGymMembers(gymId: number, enabled: boolean) {
+  const { userId } = useAuth();
+  return useQuery({
+    queryKey: ["gym", "members", userId, gymId],
+    queryFn: () => gymApi.members(gymId),
+    enabled: enabled && !!userId,
   });
 }
 
@@ -26,6 +49,15 @@ export function useGymActions() {
     create: useMutation({ mutationFn: (v: Parameters<typeof gymApi.create>[0]) => gymApi.create(v), onSuccess: refresh }),
     leave: useMutation({ mutationFn: () => gymApi.leave(), onSuccess: refresh }),
     setVisible: useMutation({ mutationFn: (v: boolean) => gymApi.setVisible(v), onSuccess: refresh }),
+    removeMember: useMutation({
+      mutationFn: (v: { gymId: number; fighterId: number }) => gymApi.removeMember(v.gymId, v.fighterId),
+      onSuccess: refresh,
+    }),
+    rotateCode: useMutation({ mutationFn: (gymId: number) => gymApi.rotateCode(gymId), onSuccess: refresh }),
+    update: useMutation({
+      mutationFn: (v: { gymId: number; patch: Parameters<typeof gymApi.update>[1] }) => gymApi.update(v.gymId, v.patch),
+      onSuccess: refresh,
+    }),
   };
 }
 

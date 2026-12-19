@@ -6,10 +6,13 @@ import {
   weeklyPlansTable,
   weeklyPlanItemCompletionsTable,
   dailyCheckinsTable,
+  userRolesTable,
+  type Fighter,
   type GymClub,
 } from "@workspace/db";
 import { and, asc, count, countDistinct, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import {
+  formatGymCode,
   generateGymCode,
   isHexColor,
   readableOn,
@@ -204,4 +207,94 @@ export async function searchGymClubs(q: string | undefined, limit = 20): Promise
     .where(and(...conds))
     .orderBy(asc(sql`lower(${gymClubsTable.name})`), asc(gymClubsTable.id))
     .limit(limit);
+}
+
+export type GymRole = "owner" | "member";
+/** The viewer's own relationship to their code-based gym (GET /gym `membership`). */
+export type GymMembershipDTO = { role: GymRole; joinedAt: string | null; leaderboardVisible: boolean };
+/** Slim code-gym membership for GET /junior/me `club` (Parent/Coach views). Never the join code. */
+export type ClubRef = { id: number; name: string; role: GymRole; joinedAt: string | null };
+
+export function membershipOf(
+  fighter: Pick<Fighter, "gymJoinedAt" | "gymLeaderboardVisible">,
+  gym: Pick<GymClub, "ownerUserId">,
+  viewerUserId: string,
+): GymMembershipDTO {
+  return {
+    role: gym.ownerUserId === viewerUserId ? "owner" : "member",
+    joinedAt: fighter.gymJoinedAt ? fighter.gymJoinedAt.toISOString() : null,
+    leaderboardVisible: fighter.gymLeaderboardVisible,
+  };
+}
+
+/**
+ * The code-gym this user is in, read-only by user id. Deliberately does NOT go through getUserFighter /
+ * ensureFighter: a Parent/Coach-only account must never get a stub fighter just by opening the app.
+ */
+export async function clubOfUser(userId: string): Promise<ClubRef | null> {
+  const [row] = await db
+    .select({ id: gymClubsTable.id, name: gymClubsTable.name, ownerUserId: gymClubsTable.ownerUserId, joinedAt: fightersTable.gymJoinedAt })
+    .from(fightersTable)
+    .innerJoin(gymClubsTable, eq(gymClubsTable.id, fightersTable.gymId))
+    .where(eq(fightersTable.userId, userId))
+    .limit(1);
+  if (!row) return null;
+  return { id: row.id, name: row.name, role: row.ownerUserId === userId ? "owner" : "member", joinedAt: row.joinedAt ? row.joinedAt.toISOString() : null };
+}
+
+/**
+ * The 404 body for /gym/join and POST /gyms when the user has no fighter row. `code` stays NO_FIGHTER for
+ * installed builds; `reason` (additive) tells a Parent/Coach-only account it needs the Athlete view, instead
+ * of the misleading "finish setting up your profile".
+ */
+export async function noFighterBody(userId: string): Promise<{ error: string; code: "NO_FIGHTER"; reason?: "ATHLETE_VIEW_REQUIRED" }> {
+  const roles = await db.select({ role: userRolesTable.role }).from(userRolesTable).where(eq(userRolesTable.userId, userId));
+  if (roles.length > 0 && !roles.some((r) => r.role === "athlete")) {
+    return {
+      error: "Gym codes join your own training profile. Switch to the Athlete view first, then enter the code.",
+      code: "NO_FIGHTER",
+      reason: "ATHLETE_VIEW_REQUIRED",
+    };
+  }
+  return { error: "Finish setting up your profile first.", code: "NO_FIGHTER" };
+}
+
+/** One row of GET /gyms/:id/members (managers only). Display-safe fields only: never email, DOB or weight. */
+export type GymMemberDTO = {
+  fighterId: number;
+  name: string;
+  joinedAt: string | null;
+  /** True for the gym owner (was hard-coded false before; kept for installed builds). */
+  isOwner: boolean;
+  role: GymRole;
+  leaderboardVisible: boolean;
+};
+
+export function memberDTO(
+  r: { fighterId: number; userId: string | null; name: string; joinedAt: Date | null; leaderboardVisible: boolean },
+  gym: Pick<GymClub, "ownerUserId">,
+): GymMemberDTO {
+  const isOwner = gym.ownerUserId != null && r.userId === gym.ownerUserId;
+  return {
+    fighterId: r.fighterId,
+    name: r.name.trim() || "Fighter",
+    joinedAt: r.joinedAt?.toISOString() ?? null,
+    isOwner,
+    role: isOwner ? "owner" : "member",
+    leaderboardVisible: r.leaderboardVisible,
+  };
+}
+
+/**
+ * The gym this user owns, for the 409 ALREADY_OWNER answer: "You already own X, rejoin with its code".
+ * Only ever returned to the owner themself, so the code is included.
+ */
+export type OwnedGymRef = { id: number; name: string; code: string; codeDisplay: string };
+export async function ownedGymRef(userId: string): Promise<OwnedGymRef | null> {
+  const [g] = await db
+    .select({ id: gymClubsTable.id, name: gymClubsTable.name, code: gymClubsTable.code })
+    .from(gymClubsTable)
+    .where(eq(gymClubsTable.ownerUserId, userId))
+    .limit(1);
+  return g ? { id: g.id, name: g.name, code: g.code, codeDisplay: formatGymCode(g.code) } : null;
 }

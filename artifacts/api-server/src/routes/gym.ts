@@ -12,6 +12,10 @@ import {
   freshCode,
   isSiteAdmin,
   leaderboard,
+  memberDTO,
+  membershipOf,
+  ownedGymRef,
+  noFighterBody,
   toBrand,
   toDTO,
   validateBranding,
@@ -54,9 +58,14 @@ async function myGym(req: Request) {
 }
 
 // GET /gym — my gym (null if none)
+// `membership` (additive): the viewer's role in the gym (owner/member), when they joined and leaderboard
+// visibility. null when not in a gym. Clients use this, not local state, to decide "in a gym" vs "join".
 router.get("/gym", async (req, res) => {
-  const { gym } = await myGym(req);
-  res.json({ gym: gym ? await toDTO(gym, req.userId!) : null });
+  const { fighter, gym } = await myGym(req);
+  res.json({
+    gym: gym ? await toDTO(gym, req.userId!) : null,
+    membership: gym && fighter ? membershipOf(fighter, gym, req.userId!) : null,
+  });
 });
 
 // POST /gym/join { code } — join (or switch to) the gym with this code
@@ -72,7 +81,7 @@ router.post("/gym/join", async (req, res) => {
   }
   const fighter = await getUserFighter(req);
   if (!fighter) {
-    res.status(404).json({ error: "Finish setting up your profile first.", code: "NO_FIGHTER" });
+    res.status(404).json(await noFighterBody(req.userId!));
     return;
   }
   const gym = await findGymByCode(code);
@@ -307,7 +316,7 @@ router.post("/gyms", async (req, res) => {
   }
   const fighter = await getUserFighter(req);
   if (!fighter) {
-    res.status(404).json({ error: "Finish setting up your profile first.", code: "NO_FIGHTER" });
+    res.status(404).json(await noFighterBody(req.userId!));
     return;
   }
   if (
@@ -327,7 +336,7 @@ router.post("/gyms", async (req, res) => {
     const code = await freshCode();
     const created = await db.transaction(async (tx) => {
       const [owned] = await tx.select({ id: gymClubsTable.id }).from(gymClubsTable).where(eq(gymClubsTable.ownerUserId, req.userId!)).limit(1);
-      if (owned) return { err: "ALREADY_OWNER" as const };
+      if (owned) return { err: "ALREADY_OWNER" as const, ownedId: owned.id };
       const [dupe] = await tx
         .select({ id: gymClubsTable.id })
         .from(gymClubsTable)
@@ -347,7 +356,12 @@ router.post("/gyms", async (req, res) => {
     });
     if ("err" in created) {
       if (created.err === "ALREADY_OWNER") {
-        res.status(409).json({ error: "You already own a gym. Rejoin it with its code instead of creating another.", code: "ALREADY_OWNER" });
+        // `ownedGym` (additive): which gym, and its code — the requester owns it, so they may see the code.
+        res.status(409).json({
+          error: "You already own a gym. Rejoin it with its code instead of creating another.",
+          code: "ALREADY_OWNER",
+          ownedGym: await ownedGymRef(req.userId!),
+        });
       } else {
         res.status(409).json({ error: "A gym with that name already exists.", code: "NAME_TAKEN" });
       }
@@ -366,6 +380,7 @@ router.post("/gyms", async (req, res) => {
       res.status(409).json({
         error: owner ? "You already own a gym." : "A gym with that name already exists.",
         code: owner ? "ALREADY_OWNER" : "NAME_TAKEN",
+        ...(owner ? { ownedGym: await ownedGymRef(req.userId!) } : {}),
       });
       return;
     }
@@ -394,16 +409,23 @@ router.delete("/gyms/:id", async (req, res) => {
   res.json({ ok: true });
 });
 
-// GET /gyms/:id/members — managers: display name + joined date only
+// GET /gyms/:id/members — managers: display name, joined date, role and leaderboard visibility only
+// (never email, DOB, weight). `role` and `leaderboardVisible` are additive; `isOwner` is true for the gym owner.
 router.get("/gyms/:id/members", async (req, res) => {
   const gym = await managed(req, res);
   if (!gym) return;
   const rows = await db
-    .select({ fighterId: fightersTable.id, name: fightersTable.name, joinedAt: fightersTable.gymJoinedAt })
+    .select({
+      fighterId: fightersTable.id,
+      userId: fightersTable.userId,
+      name: fightersTable.name,
+      joinedAt: fightersTable.gymJoinedAt,
+      leaderboardVisible: fightersTable.gymLeaderboardVisible,
+    })
     .from(fightersTable)
     .where(eq(fightersTable.gymId, gym.id))
     .orderBy(asc(fightersTable.id));
-  res.json({ members: rows.map((r) => ({ fighterId: r.fighterId, name: r.name.trim() || "Fighter", joinedAt: r.joinedAt?.toISOString() ?? null, isOwner: false })) });
+  res.json({ members: rows.map((r) => memberDTO(r, gym)) });
 });
 
 // DELETE /gyms/:id/members/:fighterId — managers remove a member (they can rejoin with the code unless it is rotated)

@@ -6,7 +6,8 @@ import { useAuth } from "@/context/AuthContext";
 import { apiGet, apiPost } from "@/lib/api";
 import { Button, Field } from "@/components/entry";
 import { Card, H, Page, Section, T, errMsg } from "@/components/junior/ui";
-import type { JuniorMe } from "@/lib/junior";
+import { roleGymAction, type JuniorMe } from "@/lib/junior";
+import { GymSummaryCard } from "@/components/gym/GymSummaryCard";
 
 /**
  * Shared Account tab for the parent and coach layers. Same layout in both: your layers (the switcher is at
@@ -32,6 +33,9 @@ export function AccountPanel({ role }: { role: "parent" | "coach" }) {
   const isAdmin = !!me.data?.staff?.some((s) => s.role === "admin");
   const isStaff = !!me.data?.staff?.length;
   const single = (me.data?.roles.length ?? 0) <= 1;
+  // Junior staff get "Gym board" above; the card below is the account's own code gym, from server data only.
+  const gymAction = roleGymAction(me.data);
+  const kids = me.data?.children ?? [];
   return (
     <Page title="Account">
       <Section>{role === "parent" ? "Parent" : "Coach"}</Section>
@@ -44,20 +48,21 @@ export function AccountPanel({ role }: { role: "parent" | "coach" }) {
           <Button title="Privacy and notifications" variant="secondary" onPress={() => router.push("/(parent)/privacy" as never)} />
         </Card>
       ) : null}
-      {role === "coach" && isStaff ? (
+      {role === "coach" && isStaff && gymAction?.kind === "staff" ? (
         <Card>
-          <H>Your gym</H>
+          <H>{me.data!.staff[0]!.gymName}</H>
+          <T dim>{isAdmin ? "You're an admin here." : "You're a coach here."}</T>
           <Button title="Gym board" variant="secondary" onPress={() => router.push("/(coach)/board" as never)} />
           {isAdmin ? <Button title="Team and groups" variant="secondary" onPress={() => router.push("/(coach)/team" as never)} /> : null}
         </Card>
       ) : null}
 
       <Section>Everyone</Section>
-      <Card>
-        <H>Join a gym</H>
-        <T dim>{role === "parent" ? "Ask a gym to add you or one of your juniors." : "Ask a gym to add you as a member."}</T>
-        <Button title="Join a gym" variant="secondary" onPress={() => router.push("/join-gym" as never)} />
-      </Card>
+      {/* One card for every role: open your gym when in one; the join screen only on a real "no gym" answer. */}
+      <GymSummaryCard eyebrow={role === "parent" ? "Your own gym" : "Your gym"} subtitle="Chat and leaderboard for your own training." club={me.data?.club ?? null} />
+      {role === "parent" && kids.length > 0 ? (
+        <Button title="Find a gym for a junior" variant="ghost" onPress={() => router.push("/join-gym" as never)} />
+      ) : null}
       <Card>
         <H>{role === "parent" ? "Co-parent invite" : "Gym staff invite"}</H>
         <Field label="Invite code" value={token} onChangeText={setToken} autoCapitalize="none" autoCorrect={false} />

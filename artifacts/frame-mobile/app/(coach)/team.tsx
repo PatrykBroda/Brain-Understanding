@@ -5,6 +5,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { Button } from "@/components/entry";
 import { Card, ErrorBox, H, Notice, Page, T, errMsg } from "@/components/junior/ui";
 import { useCoachGym } from "@/hooks/useCoachGym";
+import { CoachNotStaff } from "@/components/gym/GymSummaryCard";
 import { juniorErrorCopy } from "@/lib/junior";
 
 interface Team {
@@ -18,7 +19,7 @@ interface Team {
 /** Gym admin only. Non-admins get a 403 from the server and see the error. */
 export default function TeamScreen() {
   const qc = useQueryClient();
-  const { gymId } = useCoachGym();
+  const { gymId, club, loading } = useCoachGym();
   const q = useQuery({ queryKey: ["junior", "team", gymId], enabled: !!gymId, queryFn: () => apiGet<Team>(`/junior/gyms/${gymId}/team`) });
   const cancel = useMutation({
     mutationFn: (id: string) => apiPost(`/junior/gyms/${gymId}/staff-invites/${id}/cancel`, {}),
@@ -30,6 +31,7 @@ export default function TeamScreen() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["junior"] }),
     onError: (e) => Alert.alert("Could not assign", juniorErrorCopy(undefined, errMsg(e))),
   });
+  if (!loading && !gymId) return <Page title="Team"><CoachNotStaff club={club} what="the gym team" /></Page>;
   if (q.isError) return <Page title="Team"><ErrorBox error={q.error} retry={() => void q.refetch()} /></Page>;
   const d = q.data;
   const firstGroup = d?.groups[0];

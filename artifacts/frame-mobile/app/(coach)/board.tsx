@@ -2,8 +2,9 @@ import React, { useState } from "react";
 import { View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
-import { Card, EmptyCard, ErrorBox, H, Notice, Page, Section, Segmented, StatusPill, T } from "@/components/junior/ui";
+import { Card, EmptyCard, ErrorBox, H, Page, Section, Segmented, StatusPill, T } from "@/components/junior/ui";
 import { useCoachGym } from "@/hooks/useCoachGym";
+import { CoachNotStaff } from "@/components/gym/GymSummaryCard";
 import {
   PERIOD_OPTIONS,
   deltaLabel,
@@ -19,11 +20,11 @@ import {
  * first name + initial and only when a parent switched the gym board on for them.
  */
 export default function GymBoard() {
-  const { gymId, gymName, loading } = useCoachGym();
+  const { gymId, gymName, club, loading } = useCoachGym();
   const [period, setPeriod] = useState<BoardPeriod>("week");
   const q = useQuery({ queryKey: ["junior", "leaderboard", gymId, period], enabled: !!gymId, queryFn: () => apiGet<Leaderboard>(`/junior/gyms/${gymId}/leaderboard?period=${period}`) });
 
-  if (!loading && !gymId) return <Page title="Gym board"><Notice>You are not on a gym's staff yet.</Notice></Page>;
+  if (!loading && !gymId) return <Page title="Gym board"><CoachNotStaff club={club} what="the kids' board" /></Page>;
   if (q.isError) return <Page title="Gym board"><ErrorBox error={q.error} retry={() => void q.refetch()} /></Page>;
   const d = q.data;
   const empty = !!d && d.counts.shown === 0;

@@ -6,6 +6,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { Button, Field } from "@/components/entry";
 import { Card, ErrorBox, H, Notice, Page, T, errMsg } from "@/components/junior/ui";
 import { useCoachGym } from "@/hooks/useCoachGym";
+import { CoachNotStaff } from "@/components/gym/GymSummaryCard";
 import { ageLabel, formatClassWhen } from "@/lib/junior";
 
 interface Roster {
@@ -15,8 +16,9 @@ interface Roster {
 
 export default function RosterScreen() {
   const { occId } = useLocalSearchParams<{ occId: string }>();
-  const { gymId } = useCoachGym();
+  const { gymId, club, loading } = useCoachGym();
   const q = useQuery({ queryKey: ["junior", "roster", occId], queryFn: () => apiGet<Roster>(`/junior/gyms/${gymId}/occurrences/${occId}/roster`), enabled: !!gymId && !!occId });
+  if (!loading && !gymId) return <Page title="Roster"><CoachNotStaff club={club} what="class rosters" /></Page>;
   if (q.isError) return <Page title="Roster"><ErrorBox error={q.error} retry={() => void q.refetch()} /></Page>;
   return (
     <Page title={q.data?.occurrence.title ?? "Roster"}>

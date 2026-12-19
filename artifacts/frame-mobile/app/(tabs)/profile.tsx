@@ -40,6 +40,7 @@ import { VoiceSettings } from "@/components/SpeakButton";
 import { DailyReminderSettings, PushSettings, WeeklyRecapSettings } from "@/components/DailyCheckIn";
 import { ProfileEditModal } from "@/components/ProfileEditModal";
 import { AddRoleSection } from "@/components/junior/AddRoleSection";
+import { GymSummaryCard } from "@/components/gym/GymSummaryCard";
 import { AnswersSection } from "@/components/AnswersSection";
 import { FactConfidence } from "@/components/FactConfidence";
 import { dismissProps } from "@/components/FormScroll";
@@ -606,6 +607,11 @@ export default function ProfileScreen() {
             </View>
           ) : null}
 
+          {/* YOUR GYM — near the top, from server data (GET /gym): open it when in one, join only on a real "no gym". */}
+          <View style={s.gymCard}>
+            <GymSummaryCard subtitle="Chat, leaderboard and your gym's code." />
+          </View>
+
           {/* ONBOARDING QUESTIONS — the original questions, answered / edited here after sign-up */}
           <View
             onLayout={(e) => {
@@ -819,9 +825,6 @@ export default function ProfileScreen() {
           </Pressable>
           <Pressable onPress={() => router.push("/injuries")} hitSlop={8} accessibilityRole="button">
             <Text style={s.viewHistory}>Injury log →</Text>
-          </Pressable>
-          <Pressable onPress={() => router.push((fighter?.gymBrand ? "/gym" : "/join-gym") as never)} hitSlop={8} accessibilityRole="button">
-            <Text style={s.viewHistory}>{fighter?.gymBrand ? `Gym: ${fighter.gymBrand.name} →` : "Gym: join or create one →"}</Text>
           </Pressable>
 
           {!isFramePlus ? (
@@ -1064,6 +1067,7 @@ const s = StyleSheet.create({
 
   // Identity band
   identityWrap: { position: "relative", marginBottom: 16 },
+  gymCard: { marginBottom: 24 },
   band: {
     minHeight: 190,
     borderWidth: 1,

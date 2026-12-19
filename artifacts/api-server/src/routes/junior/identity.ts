@@ -25,6 +25,7 @@ import { isValidTimeZone } from "../../lib/localTime";
 import { sendMail } from "../../lib/mailer";
 import { hasAiConsentForUser } from "../../lib/aiConsent";
 import { ensureFighter } from "../../lib/ensureFighter";
+import { clubOfUser } from "../../lib/gymService";
 
 const router: IRouter = Router();
 
@@ -80,6 +81,9 @@ router.get(
         membership: memberships.find((m) => m.childId === k.id) ?? null,
       })),
       parentEntitlement: await userHasParentEntitlement(uid, nowOf(req)),
+      // Additive: the code-based gym (gym_clubs) this account is in, so the Parent/Coach views do not show
+      // "no gym" to someone who joined by code. Grants no junior staff rights. null when none.
+      club: await clubOfUser(uid),
     });
   }),
 );

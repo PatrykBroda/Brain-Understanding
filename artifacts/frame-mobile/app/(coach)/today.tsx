@@ -6,6 +6,7 @@ import { Button } from "@/components/entry";
 import { Card, EmptyCard, ErrorBox, H, Notice, Page, T } from "@/components/junior/ui";
 import { FirstSteps } from "@/components/junior/FirstSteps";
 import { useCoachGym } from "@/hooks/useCoachGym";
+import { CoachNotStaff, GymSummaryCard } from "@/components/gym/GymSummaryCard";
 import { formatClassWhen } from "@/lib/junior";
 
 interface Today {
@@ -16,7 +17,7 @@ interface Today {
 
 export default function CoachToday() {
   const router = useRouter();
-  const { gymId, gymName, loading } = useCoachGym();
+  const { gymId, gymName, club, loading } = useCoachGym();
   const q = useQuery({ queryKey: ["junior", "today", gymId], queryFn: () => apiGet<Today>(`/junior/gyms/${gymId}/today`), enabled: !!gymId });
 
   const kids = useQuery({ queryKey: ["junior", "gym-children", gymId], queryFn: () => apiGet<{ children: unknown[] }>(`/junior/gyms/${gymId}/children`), enabled: !!gymId });
@@ -24,7 +25,8 @@ export default function CoachToday() {
   if (!loading && !gymId) {
     return (
       <Page title="Today">
-        <FirstSteps role="coach" state={{ onStaff: false }} />
+        {/* Not junior staff: a code-gym membership is still their gym (shown, never "no gym"); the staff invite stays one tap away. */}
+        <CoachNotStaff club={club} />
       </Page>
     );
   }
@@ -42,6 +44,7 @@ export default function CoachToday() {
           <Button title="Open roster" variant="secondary" onPress={() => router.push({ pathname: "/(coach)/roster", params: { occId: c.id } })} />
         </Card>
       ))}
+      {club ? <GymSummaryCard eyebrow="Your gym chat" subtitle="Chat and leaderboard for your own training." club={club} /> : null}
     </Page>
   );
 }
