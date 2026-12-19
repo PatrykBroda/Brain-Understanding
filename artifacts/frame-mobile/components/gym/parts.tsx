@@ -36,6 +36,20 @@ export function GText({ children, style, ...p }: { children: React.ReactNode; st
   );
 }
 
+/** "8 points · 1 gym mission · 4 check-ins" that wraps between the parts, never inside one ("check-/ins"). */
+export function DotLine({ text, style }: { text: string; style?: TextStyle | TextStyle[] }) {
+  const parts = text.split(" · ");
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+      {parts.map((p, i) => (
+        <GText key={i} style={style}>
+          {i < parts.length - 1 ? `${p} · ` : p}
+        </GText>
+      ))}
+    </View>
+  );
+}
+
 const pillTone: Record<GymRoleLabel, { fg: string; bg: string; border: string }> = {
   Owner: { fg: palette.gold, bg: palette.goldWash, border: palette.goldHair },
   Coach: { fg: palette.goldPale, bg: palette.goldWash, border: palette.goldHair },
@@ -154,7 +168,7 @@ export function HubTabs<K extends string>({ value, options, onChange }: { value:
     <Pressable
       key={o.key}
       onPress={() => onChange(o.key)}
-      style={[tabs.item, options.length > 4 && tabs.itemAuto, value === o.key && tabs.on]}
+      style={[tabs.item, options.length === 5 && tabs.itemTight, options.length > 5 && tabs.itemAuto, value === o.key && tabs.on]}
       accessibilityRole="tab"
       accessibilityState={{ selected: value === o.key }}
     >
@@ -163,7 +177,7 @@ export function HubTabs<K extends string>({ value, options, onChange }: { value:
       </Text>
     </Pressable>
   ));
-  if (options.length <= 4) {
+  if (options.length <= 5) {
     return (
       <View style={tabs.wrap} accessibilityRole="tablist">
         {items}
@@ -181,7 +195,8 @@ export function HubTabs<K extends string>({ value, options, onChange }: { value:
 const tabs = StyleSheet.create({
   wrap: { flexDirection: "row", backgroundColor: palette.surface, borderRadius: radius.pill, padding: 3, borderWidth: 1, borderColor: palette.border },
   item: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: radius.pill },
-  itemAuto: { flex: 0, paddingHorizontal: 14 },
+  itemTight: { paddingHorizontal: 2 },
+  itemAuto: { flexGrow: 0, flexShrink: 0, flexBasis: "auto", paddingHorizontal: 14 },
   on: { backgroundColor: palette.gold },
   text: { fontFamily: fonts.semi, fontSize: 13, lineHeight: 18, color: palette.textMid },
 });

@@ -24,7 +24,7 @@ import { useMemberGymMissions } from "@/hooks/useGymMissions";
 import { useMyGym } from "@/hooks/useGym";
 import { aiPlanOffNote } from "@/lib/gymMissions";
 import { brandAccent } from "@/lib/gym";
-import { GymMissionsCard } from "@/components/gym/GymMissionsCard";
+import { GymMissionsCard, PLANNER_CARD } from "@/components/gym/GymMissionsCard";
 import { GCard, GText, g } from "@/components/gym/parts";
 import { palette } from "@/constants/entryTheme";
 
@@ -206,7 +206,7 @@ export function WeeklyMission() {
         <View style={mission.gymWrap}>
           <GymMissionsCard variant="planner" gymName={gymName} accent={gymAccent} />
           {aiOff ? (
-            <GCard>
+            <GCard style={PLANNER_CARD}>
               {!hasGymItems ? <GText style={g.h}>No gym missions this week</GText> : null}
               <GText style={g.dim}>{aiPlanOffNote(gymName)}</GText>
             </GCard>

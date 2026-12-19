@@ -5,7 +5,7 @@ import { Segmented } from "@/components/junior/ui";
 import { fonts, palette, radius } from "@/constants/entryTheme";
 import { gymErrorMessage, useGymActions, useLeaderboard } from "@/hooks/useGym";
 import { boardHasGymMissions, leaderboardExplainer, podiumTone, scoreBreakdown, type LeaderboardRow } from "@/lib/gym";
-import { GCard, GText, GoldSwitch, g } from "./parts";
+import { DotLine, GCard, GText, GoldSwitch, g } from "./parts";
 
 const BADGE = {
   gold: { bg: "rgba(185,164,119,0.20)", fg: palette.gold, border: palette.goldHair },
@@ -31,7 +31,7 @@ function Row({ r, first }: { r: LeaderboardRow; first: boolean }) {
         <GText style={[g.body, r.isMe ? { fontFamily: fonts.semi } : {}]} numberOfLines={1}>
           {r.isMe ? `${r.name} (you)` : r.name}
         </GText>
-        <GText style={g.meta}>{scoreBreakdown(r)}</GText>
+        <DotLine style={g.meta} text={scoreBreakdown(r)} />
       </View>
       <Text style={[s.score, podiumTone(r.rank) === "gold" && { color: palette.gold }]}>{r.score}</Text>
     </View>

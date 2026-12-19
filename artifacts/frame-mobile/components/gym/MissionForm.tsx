@@ -27,11 +27,11 @@ export function TemplateRow({ onPick }: { onPick: (f: Form) => void }) {
   return (
     <View style={{ gap: 8 }}>
       <GText style={g.label}>Start from a template</GText>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
+      <View style={s.wrap}>
         {MISSION_TEMPLATES.map((t) => (
           <Chip key={t.key} label={t.title} accessibilityLabel={`Template: ${t.title}`} onPress={() => onPick(formFromTemplate(t))} />
         ))}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -176,7 +176,13 @@ export function MissionFormSheet({
                   </Group>
                 </>
               ) : null}
-              <GText style={g.meta}>Members tick it off once per week.</GText>
+              <GText style={g.meta}>
+                {f.schedule === "weekly"
+                  ? "Members tick it off once each week."
+                  : f.schedule === "dates"
+                    ? "Members tick it off once, any time in these weeks."
+                    : "Members tick it off once this week."}
+              </GText>
             </GCard>
 
             <GCard>

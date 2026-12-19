@@ -1,5 +1,5 @@
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { fonts, palette, radius } from "@/constants/entryTheme";
 import { gymErrorMessage } from "@/hooks/useGym";
@@ -27,7 +27,7 @@ export function GymMissionRow({ item, onTick, accent, first }: { item: MemberMis
       </View>
       <View style={{ flex: 1, gap: 4 }}>
         <GText style={[g.body, { fontFamily: fonts.semi }, done ? s.doneText : {}]}>{item.title}</GText>
-        {item.detail ? <GText style={[g.dim, done ? s.doneText : {}]}>{item.detail}</GText> : null}
+        {item.detail ? <GText style={[g.dim, done ? { color: palette.textLow } : {}]}>{item.detail}</GText> : null}
         <View style={s.metaRow}>
           <Chip small label={categoryLabel(item.category)} />
           {item.suggestedDays ? <GText style={g.meta}>{item.suggestedDays}</GText> : null}
@@ -85,15 +85,20 @@ export function GymMissionsCard({
   const title = variant === "overview" ? "This week's gym missions" : "From your gym";
 
   return (
-    <GCard style={{ paddingHorizontal: 0, paddingBottom: items.length ? 4 : 16, gap: 0 }}>
+    <GCard style={[{ paddingHorizontal: 0, paddingBottom: items.length ? 4 : 16, gap: 0 }, variant === "planner" ? PLANNER_CARD : {}]}>
       <View style={{ paddingHorizontal: 16, gap: 8, paddingBottom: items.length ? 10 : 0 }}>
         <View style={g.row}>
           <View style={[s.dot, { backgroundColor: accent }]} />
           <GText style={[g.label, { flex: 1 }]} numberOfLines={1}>
-            {variant === "planner" && gymName ? `${title} · ${gymName}` : title}
+            {title}
           </GText>
           {items.length ? <GText style={g.meta}>{prog.label}</GText> : null}
         </View>
+        {variant === "planner" && gymName ? (
+          <GText style={[g.meta, { marginTop: -6, paddingLeft: 18 }]} numberOfLines={1}>
+            {gymName}
+          </GText>
+        ) : null}
         {items.length ? (
           <ProgressBar ratio={prog.total ? prog.done / prog.total : 0} color={accent} />
         ) : (
@@ -118,6 +123,9 @@ export function GymMissionsCard({
     </GCard>
   );
 }
+
+/** On the Camp screen the card follows the camp's flat, square-cornered boxes. */
+export const PLANNER_CARD: ViewStyle = { borderRadius: 0, backgroundColor: "#0a0a0a", borderColor: "#1a1a1a" };
 
 const s = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },

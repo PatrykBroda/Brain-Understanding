@@ -189,7 +189,7 @@ export function GymMissionsOwner({ gym }: { gym: Gym }) {
         <GText style={g.h}>Settings</GText>
         <SettingRow
           title="Members also get their AI plan"
-          body="Off: members only see your gym missions on their Missions screen."
+          body="Off: members see only your gym missions in their weekly plan, not their own AI plan."
           value={settings.includeAiPlan}
           disabled={saveSettings.isPending}
           onChange={(v) => saveSettings.mutate({ includeAiPlan: v })}

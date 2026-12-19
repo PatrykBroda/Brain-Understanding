@@ -195,6 +195,8 @@ export function gymTabs(canManage: boolean, missions: boolean = canManage): { ke
   ];
   if (canManage && missions) t.push({ key: "missions", label: "Missions" });
   if (canManage) t.push({ key: "members", label: "Members" });
+  // Five tabs only fit a phone row with the short name.
+  if (t.length > 4) t[2] = { key: "board", label: "Board" };
   return t;
 }
 
