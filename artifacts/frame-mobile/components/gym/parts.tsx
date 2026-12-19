@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert, Platform, Share, StyleSheet, Text, View, type TextStyle, type ViewStyle } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View, type TextStyle, type ViewStyle } from "react-native";
 import { fonts, palette, radius } from "@/constants/entryTheme";
 import type { GymRoleLabel } from "@/lib/gym";
 
@@ -92,3 +92,96 @@ export async function shareText(message: string): Promise<"shared" | "copied" | 
     return (await copyText(message)) ? "copied" : "failed";
   }
 }
+
+/** Selectable pill chip (categories, schedule, weeks, members). Pills are for chips only, per the design system. */
+export function Chip({ label, on, onPress, accessibilityLabel, small }: { label: string; on?: boolean; onPress?: () => void; accessibilityLabel?: string; small?: boolean }) {
+  const body = <Text style={[chip.text, small && chip.textSmall, on && { color: palette.onGold }]}>{label}</Text>;
+  if (!onPress) return <View style={[chip.base, small && chip.small, on && chip.on]}>{body}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!on }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      hitSlop={4}
+      style={({ pressed }) => [chip.base, small && chip.small, on && chip.on, pressed && !on && { backgroundColor: palette.overlay }]}
+    >
+      {body}
+    </Pressable>
+  );
+}
+const chip = StyleSheet.create({
+  base: { borderRadius: radius.pill, borderWidth: 1, borderColor: palette.borderStrong, backgroundColor: palette.raised, paddingHorizontal: 12, paddingVertical: 7 },
+  small: { paddingHorizontal: 9, paddingVertical: 3, backgroundColor: "transparent", borderColor: palette.border },
+  on: { backgroundColor: palette.gold, borderColor: palette.gold },
+  text: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: palette.textHi },
+  textSmall: { fontSize: 12, lineHeight: 16, color: palette.textMid },
+});
+
+/** Palette-styled switch (gold on, graphite off) instead of the platform default colours. */
+export function GoldSwitch({ value, onValueChange, disabled, accessibilityLabel }: { value: boolean; onValueChange: (v: boolean) => void; disabled?: boolean; accessibilityLabel: string }) {
+  return (
+    <Switch
+      value={value}
+      disabled={disabled}
+      onValueChange={onValueChange}
+      trackColor={{ false: palette.overlay, true: palette.goldHair }}
+      thumbColor={value ? palette.gold : palette.textLow}
+      ios_backgroundColor={palette.overlay}
+      {...({ activeThumbColor: palette.gold } as object)}
+      accessibilityLabel={accessibilityLabel}
+    />
+  );
+}
+
+/** Thin progress bar, 0..1. `color` lets the gym's brand accent show through. */
+export function ProgressBar({ ratio, color = palette.gold }: { ratio: number; color?: string }) {
+  const pct = `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%` as const;
+  return (
+    <View style={bar.track}>
+      <View style={[bar.fill, { width: pct, backgroundColor: color }]} />
+    </View>
+  );
+}
+const bar = StyleSheet.create({
+  track: { height: 4, borderRadius: 2, backgroundColor: palette.raised, overflow: "hidden" },
+  fill: { height: 4, borderRadius: 2 },
+});
+
+/** Hub tab bar: same look as Segmented; scrolls sideways when there are more tabs than fit (owners get 5). */
+export function HubTabs<K extends string>({ value, options, onChange }: { value: K; options: { key: K; label: string }[]; onChange: (k: K) => void }) {
+  const items = options.map((o) => (
+    <Pressable
+      key={o.key}
+      onPress={() => onChange(o.key)}
+      style={[tabs.item, options.length > 4 && tabs.itemAuto, value === o.key && tabs.on]}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: value === o.key }}
+    >
+      <Text style={[tabs.text, value === o.key && { color: palette.onGold }]} numberOfLines={1}>
+        {o.label}
+      </Text>
+    </Pressable>
+  ));
+  if (options.length <= 4) {
+    return (
+      <View style={tabs.wrap} accessibilityRole="tablist">
+        {items}
+      </View>
+    );
+  }
+  return (
+    <View style={[tabs.wrap, { paddingHorizontal: 0 }]} accessibilityRole="tablist">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 3, gap: 2 }}>
+        {items}
+      </ScrollView>
+    </View>
+  );
+}
+const tabs = StyleSheet.create({
+  wrap: { flexDirection: "row", backgroundColor: palette.surface, borderRadius: radius.pill, padding: 3, borderWidth: 1, borderColor: palette.border },
+  item: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: radius.pill },
+  itemAuto: { flex: 0, paddingHorizontal: 14 },
+  on: { backgroundColor: palette.gold },
+  text: { fontFamily: fonts.semi, fontSize: 13, lineHeight: 18, color: palette.textMid },
+});

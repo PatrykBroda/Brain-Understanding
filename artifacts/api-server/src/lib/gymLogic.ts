@@ -89,6 +89,8 @@ export type MemberActivity = {
   missionsDone: number;
   /** Distinct days with a daily check-in inside the window (the count only, never the values). */
   checkinDays: number;
+  /** Gym (owner-set) missions ticked off inside the window. Optional so older callers default to 0. */
+  gymMissionsDone?: number;
   visible: boolean;
 };
 
@@ -98,12 +100,16 @@ export type LeaderboardRow = {
   name: string;
   missionsDone: number;
   checkinDays: number;
+  gymMissionsDone: number;
   score: number;
 };
 
-/** Score = missions completed + check-in days. Simple, explainable, and uses only self-reported effort. */
-export function scoreOf(m: Pick<MemberActivity, "missionsDone" | "checkinDays">): number {
-  return m.missionsDone + m.checkinDays;
+/**
+ * Score = AI-plan missions completed + gym missions completed + check-in days. Simple, explainable, and uses only
+ * self-reported effort. `gymMissionsDone` defaults to 0.
+ */
+export function scoreOf(m: Pick<MemberActivity, "missionsDone" | "checkinDays" | "gymMissionsDone">): number {
+  return m.missionsDone + (m.gymMissionsDone ?? 0) + m.checkinDays;
 }
 
 /**
@@ -126,6 +132,7 @@ export function rankMembers(members: MemberActivity[]): LeaderboardRow[] {
       name: r.name,
       missionsDone: r.missionsDone,
       checkinDays: r.checkinDays,
+      gymMissionsDone: r.gymMissionsDone ?? 0,
       score: r.score,
     });
   });

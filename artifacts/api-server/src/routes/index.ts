@@ -24,6 +24,7 @@ import aiConsentRouter from "./aiConsent";
 import onboardingRouter from "./onboarding";
 import pushRouter from "./push";
 import gymRouter from "./gym";
+import gymMissionsRouter from "./gymMissions";
 import juniorRouter, { juniorPublicRouter } from "./junior";
 import { requireAuth } from "../middlewares/authMiddleware";
 import { restrictJuniorAccounts } from "../middlewares/juniorRestrict";
@@ -64,6 +65,8 @@ router.use(onboardingRouter);
 router.use(pushRouter);
 // Gyms (join code, leaderboard, chat, branding) never touch the AI provider, so no consent gate.
 router.use(gymRouter);
+// Gym missions (owner-set weekly missions): no AI provider either.
+router.use(gymMissionsRouter);
 // Junior Portal pilot (parent / coach / gym admin). Flag-gated inside; no AI consent needed.
 router.use(juniorRouter);
 

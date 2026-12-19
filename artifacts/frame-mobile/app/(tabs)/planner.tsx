@@ -34,7 +34,7 @@ import {
   useUpdateSession,
 } from "@/hooks/useCompetition";
 import { GoogleCalendarSync } from "@/components/GoogleCalendarSync";
-import { WeeklyMission } from "@/components/WeeklyMission";
+import { FromYourGym, WeeklyMission } from "@/components/WeeklyMission";
 import { FormScroll } from "@/components/FormScroll";
 import { KEYBOARD_DONE_ID } from "@/components/KeyboardDoneBar";
 import { useIsFramePlus } from "@/hooks/useEntitlement";
@@ -526,6 +526,7 @@ function CampView() {
             )}
           </View>
           {campFormNode}
+          {!showCampForm ? <FromYourGym /> : null}
         </>
       ) : (
         <>

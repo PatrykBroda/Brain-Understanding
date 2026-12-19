@@ -6,9 +6,10 @@ import { Button } from "@/components/entry";
 import { fonts, palette, radius } from "@/constants/entryTheme";
 import { gymErrorMessage, useGymActions, useLeaderboard } from "@/hooks/useGym";
 import { useJuniorEntry } from "@/hooks/useJuniorEntry";
-import { formatCode, gymShareText, weekSummary, type Gym, type GymRole, type GymTab } from "@/lib/gym";
+import { brandAccent, formatCode, gymShareText, weekSummary, type Gym, type GymRole, type GymTab } from "@/lib/gym";
 import { GCard, GText, canCopy, confirmAction, copyText, g, shareText } from "./parts";
 import { ChatBubble, type GymChatState } from "./GymChat";
+import { GymMissionsCard } from "./GymMissionsCard";
 
 function InviteCard({ gym }: { gym: Gym }) {
   const [note, setNote] = useState<string | null>(null);
@@ -128,7 +129,17 @@ export function GymOverview({
   const staff = me?.staff?.[0];
   const owner = role === "owner";
   const manage = !!gym?.canManage;
-  const week = <ThisWeekCard onOpen={() => onOpenTab("board")} />;
+  // Parents see their usual view (no tick boxes); everyone else gets this week's gym missions.
+  const missions =
+    me?.activeRole === "parent" ? null : (
+      <GymMissionsCard variant="overview" accent={brandAccent(gym?.primaryColor, palette.gold)} canManage={manage} onManage={() => onOpenTab("missions")} />
+    );
+  const week = (
+    <>
+      <ThisWeekCard onOpen={() => onOpenTab("board")} />
+      {missions}
+    </>
+  );
   const latest = <LatestChatCard chat={chat} onOpen={() => onOpenTab("chat")} />;
 
   const confirmLeave = () =>

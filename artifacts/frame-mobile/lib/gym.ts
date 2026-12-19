@@ -25,6 +25,8 @@ export type LeaderboardRow = {
   name: string;
   missionsDone: number;
   checkinDays: number;
+  /** Newer servers: gym missions ticked off in the window (0 when the gym doesn't count them). */
+  gymMissionsDone?: number;
   score: number;
   isMe: boolean;
 };
@@ -34,7 +36,7 @@ export type Leaderboard = {
   windowDays: 7 | 30;
   metric: string;
   rows: LeaderboardRow[];
-  me: { hidden: boolean; rank: number | null; missionsDone: number; checkinDays: number; score: number } | null;
+  me: { hidden: boolean; rank: number | null; missionsDone: number; checkinDays: number; gymMissionsDone?: number; score: number } | null;
   hiddenCount: number;
 };
 
@@ -135,9 +137,30 @@ export function plural(n: number, one: string, many: string = `${one}s`): string
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** "3 missions · 1 check-in" for a leaderboard row. */
-export function scoreBreakdown(r: { missionsDone: number; checkinDays: number }): string {
-  return `${plural(r.missionsDone, "mission")} · ${plural(r.checkinDays, "check-in")}`;
+/**
+ * "3 missions · 1 check-in" for a leaderboard row. Newer servers also send gymMissionsDone: then
+ * "2 gym missions · 3 own missions · 1 check-in" (gym part left out when 0). The score itself is the server's.
+ */
+export function scoreBreakdown(r: { missionsDone: number; checkinDays: number; gymMissionsDone?: number | null }): string {
+  if (typeof r.gymMissionsDone !== "number") return `${plural(r.missionsDone, "mission")} · ${plural(r.checkinDays, "check-in")}`;
+  const parts: string[] = [];
+  if (r.gymMissionsDone > 0) parts.push(plural(r.gymMissionsDone, "gym mission"));
+  parts.push(plural(r.missionsDone, r.gymMissionsDone > 0 ? "own mission" : "mission"));
+  parts.push(plural(r.checkinDays, "check-in"));
+  return parts.join(" · ");
+}
+
+/** The line under the 7/30 day switch. Mentions gym missions once the server reports them. */
+export function leaderboardExplainer(windowDays: number, withGymMissions: boolean): string {
+  return withGymMissions
+    ? `1 point per mission you tick off (your own and your gym's) and per day you check in, over the last ${windowDays} days.`
+    : `1 point per mission you tick off and per day you check in, over the last ${windowDays} days.`;
+}
+
+/** True when this leaderboard comes from a server that counts gym missions (any row carries gymMissionsDone). */
+export function boardHasGymMissions(b: Pick<Leaderboard, "rows" | "me"> | null | undefined): boolean {
+  if (!b) return false;
+  return typeof b.me?.gymMissionsDone === "number" || b.rows.some((r) => typeof r.gymMissionsDone === "number");
 }
 
 /** Code field while typing: "4829" -> "482 9", "482917" -> "482 917". Input must already be digits only. */
@@ -159,14 +182,18 @@ export function gymRoleLabel(role: GymRole | null | undefined, canManage: boolea
   return "Member";
 }
 
-export type GymTab = "overview" | "chat" | "board" | "members";
-/** Hub tabs. "Members" only for people who can manage the gym (the server 404s everyone else). */
-export function gymTabs(canManage: boolean): { key: GymTab; label: string }[] {
+export type GymTab = "overview" | "chat" | "board" | "missions" | "members";
+/**
+ * Hub tabs. "Missions" and "Members" only for people who can manage the gym (the server refuses everyone else).
+ * `missions` = false hides the Missions tab (an older server without gym missions).
+ */
+export function gymTabs(canManage: boolean, missions: boolean = canManage): { key: GymTab; label: string }[] {
   const t: { key: GymTab; label: string }[] = [
     { key: "overview", label: "Overview" },
     { key: "chat", label: "Chat" },
     { key: "board", label: "Leaderboard" },
   ];
+  if (canManage && missions) t.push({ key: "missions", label: "Missions" });
   if (canManage) t.push({ key: "members", label: "Members" });
   return t;
 }

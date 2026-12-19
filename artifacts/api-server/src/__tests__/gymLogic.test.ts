@@ -89,7 +89,7 @@ describe("leaderboard ranking", () => {
   it("hides opted-out members and exposes only name + counts", () => {
     const rows = rankMembers([m(1, "Secret", 9, 9, false), m(2, "Open", 1, 0)]);
     expect(rows).toHaveLength(1);
-    expect(Object.keys(rows[0]!).sort()).toEqual(["checkinDays", "fighterId", "missionsDone", "name", "rank", "score"]);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["checkinDays", "fighterId", "gymMissionsDone", "missionsDone", "name", "rank", "score"]);
   });
   it("handles an empty gym", () => {
     expect(rankMembers([])).toEqual([]);
