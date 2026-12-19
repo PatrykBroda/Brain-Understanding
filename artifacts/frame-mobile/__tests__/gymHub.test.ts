@@ -57,7 +57,8 @@ describe("role label and tabs", () => {
   });
   it("Members tab only for managers", () => {
     expect(gymTabs(false).map((t) => t.key)).toEqual(["overview", "chat", "board"]);
-    expect(gymTabs(true).map((t) => t.key)).toEqual(["overview", "chat", "board", "members"]);
+    expect(gymTabs(true).map((t) => t.key)).toEqual(["overview", "chat", "board", "missions", "members"]);
+    expect(gymTabs(true, false).map((t) => t.key)).toEqual(["overview", "chat", "board", "members"]);
   });
 });
 

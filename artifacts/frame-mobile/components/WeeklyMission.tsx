@@ -20,6 +20,13 @@ import {
   type PlannerResponse,
 } from "@/lib/mission";
 import { TEXT_SECONDARY, label, meta, sectionTitle } from "@/constants/typography";
+import { useMemberGymMissions } from "@/hooks/useGymMissions";
+import { useMyGym } from "@/hooks/useGym";
+import { aiPlanOffNote } from "@/lib/gymMissions";
+import { brandAccent } from "@/lib/gym";
+import { GymMissionsCard, PLANNER_CARD } from "@/components/gym/GymMissionsCard";
+import { GCard, GText, g } from "@/components/gym/parts";
+import { palette } from "@/constants/entryTheme";
 
 const PLAN_KEY = ["plan"] as const;
 
@@ -52,10 +59,20 @@ export function WeeklyMission() {
   const pendingRef = useRef(false);
   const acceptingRef = useRef(false);
 
+  // Gym missions sit above the AI plan. null = this server has none (older API): the screen is unchanged.
+  const gymMissions = useMemberGymMissions();
+  const myGym = useMyGym();
+  const gymInfo = gymMissions.data && gymMissions.data.gymId != null ? gymMissions.data : null;
+  const gymName = myGym.status === "member" ? myGym.name : null;
+  const gymAccent = brandAccent(myGym.status === "member" ? myGym.gym?.primaryColor : null, palette.gold);
+  const hasGymItems = (gymInfo?.items.length ?? 0) > 0;
+  // The gym owner can switch the AI plan off: then only gym missions show, and there is nothing to generate.
+  const aiOff = gymInfo?.settings?.includeAiPlan === false;
+
   const planQuery = useQuery<PlannerResponse>({
     queryKey: PLAN_KEY,
     queryFn: () => apiGet<PlannerResponse>("/planner/current"),
-    enabled: !!isSignedIn,
+    enabled: !!isSignedIn && !aiOff,
     staleTime: 0,
     refetchOnMount: "always",
     retry: 1,
@@ -185,10 +202,22 @@ export function WeeklyMission() {
         }}
         onPrivacy={() => void Linking.openURL(apiUrl("/privacy"))}
       />
+      {gymInfo ? (
+        <View style={mission.gymWrap}>
+          <GymMissionsCard variant="planner" gymName={gymName} accent={gymAccent} />
+          {aiOff ? (
+            <GCard style={PLANNER_CARD}>
+              {!hasGymItems ? <GText style={g.h}>No gym missions this week</GText> : null}
+              <GText style={g.dim}>{aiPlanOffNote(gymName)}</GText>
+            </GCard>
+          ) : null}
+        </View>
+      ) : null}
+      {aiOff ? null : (
       <View style={mission.wrap}>
         <View style={mission.header}>
           <View style={{ flex: 1 }}>
-            <Text style={mission.headerTitle}>Weekly mission</Text>
+            <Text style={mission.headerTitle}>{hasGymItems ? "Your AI plan" : "Weekly mission"}</Text>
             {data?.weekStart ? (
               <Text style={mission.week}>Week of {formatWeekRange(data.weekStart)}</Text>
             ) : null}
@@ -352,7 +381,19 @@ export function WeeklyMission() {
           </>
         )}
       </View>
+      )}
     </>
+  );
+}
+
+/** "From your gym" on its own (the Camp screen before a camp exists). Renders nothing outside a gym or on older servers. */
+export function FromYourGym() {
+  const myGym = useMyGym();
+  if (myGym.status !== "member") return null;
+  return (
+    <View style={mission.gymWrap}>
+      <GymMissionsCard variant="planner" gymName={myGym.name} accent={brandAccent(myGym.gym?.primaryColor, palette.gold)} />
+    </View>
   );
 }
 
@@ -489,6 +530,10 @@ const pi = StyleSheet.create({
 const mission = StyleSheet.create({
   wrap: {
     marginTop: 8,
+  },
+  gymWrap: {
+    marginTop: 16,
+    gap: 12,
   },
   header: {
     flexDirection: "row",

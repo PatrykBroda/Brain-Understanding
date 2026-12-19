@@ -26,6 +26,22 @@ import { hasAiConsentForUser, requireAiConsent } from "../lib/aiConsent";
 import { describeProviderError, isRetryableProviderError } from "../lib/aiRetry";
 import { effectiveTimeZone, rememberTimezone, todayFor } from "../middlewares/timezone";
 import { loadInjuryBlock } from "../lib/injuryStore";
+import { DEFAULT_MISSION_SETTINGS, getMissionSettings, memberMissionItems, type MemberMissionItem } from "../lib/gymMissionsService";
+
+/**
+ * Additive planner fields: this week's gym missions (owner-set) and the gym's includeAiPlan switch. A failure here
+ * must never break the planner screen, so it degrades to "no gym missions".
+ */
+async function gymMissionFields(fighter: { id: number; gymId: number | null } | null, req: Request): Promise<{ gymMissions: MemberMissionItem[]; includeAiPlan: boolean }> {
+  if (!fighter?.gymId) return { gymMissions: [], includeAiPlan: DEFAULT_MISSION_SETTINGS.includeAiPlan };
+  try {
+    const [items, settings] = await Promise.all([memberMissionItems(fighter), getMissionSettings(fighter.gymId)]);
+    return { gymMissions: items, includeAiPlan: settings.includeAiPlan };
+  } catch (err) {
+    req.log?.warn({ err }, "planner: gym missions unavailable");
+    return { gymMissions: [], includeAiPlan: DEFAULT_MISSION_SETTINGS.includeAiPlan };
+  }
+}
 
 // Free tier sees a mission preview: the first item in full, the rest as
 // title+category stubs. Shape stays PlanItem-compatible so clients don't break.
@@ -204,7 +220,14 @@ function weekFor(req: Request, tz: string | null | undefined): Date {
 router.get("/planner/current", async (req, res) => {
   const fighter = await getUserFighter(req);
   if (!fighter) {
-    res.json({ plan: null, completions: [], weekStart: weekStartForLocalDate(todayFor(req, null)).toISOString(), canGenerate: false, generating: false });
+    res.json({
+      plan: null,
+      completions: [],
+      weekStart: weekStartForLocalDate(todayFor(req, null)).toISOString(),
+      canGenerate: false,
+      generating: false,
+      ...(await gymMissionFields(null, req)),
+    });
     return;
   }
   await rememberTimezone(req, fighter);
@@ -223,6 +246,7 @@ router.get("/planner/current", async (req, res) => {
     canGenerate,
     generating: inFlight.has(fighter.id),
     ...(isFree && plan ? { preview: true } : {}),
+    ...(await gymMissionFields(fighter, req)),
   });
 });
 

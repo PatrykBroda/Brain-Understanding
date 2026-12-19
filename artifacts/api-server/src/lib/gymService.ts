@@ -19,7 +19,9 @@ import {
   rankMembers,
   type LeaderboardWindow,
   type MemberActivity,
+  scoreOf,
 } from "./gymLogic";
+import { gymMissionsDoneByFighter } from "./gymMissionsService";
 
 export type GymDTO = {
   id: number;
@@ -149,6 +151,8 @@ export async function memberActivity(gymId: number, windowDays: LeaderboardWindo
     .where(and(inArray(dailyCheckinsTable.fighterId, ids), gte(dailyCheckinsTable.checkinDate, sinceDay)))
     .groupBy(dailyCheckinsTable.fighterId);
 
+  const gm = await gymMissionsDoneByFighter(gymId, ids, since);
+
   const m = new Map(missions.map((r) => [r.fighterId, Number(r.n)]));
   const c = new Map(checkins.map((r) => [r.fighterId, Number(r.n)]));
   return members.map((f) => ({
@@ -157,6 +161,7 @@ export async function memberActivity(gymId: number, windowDays: LeaderboardWindo
     visible: f.visible,
     missionsDone: m.get(f.id) ?? 0,
     checkinDays: c.get(f.id) ?? 0,
+    gymMissionsDone: gm.get(f.id) ?? 0,
   }));
 }
 
@@ -168,18 +173,27 @@ export async function leaderboard(gymId: number, windowDays: LeaderboardWindow, 
   return {
     windowDays,
     since: new Date(now.getTime() - windowDays * 86_400_000).toISOString(),
-    metric: "missions completed + days checked in",
-    // Everything below is a fighter's display name + two counts: no weight, DOB, email or readiness values.
+    metric: "missions completed + gym missions completed + days checked in",
+    // Everything below is a fighter's display name + counts: no weight, DOB, email or readiness values.
+    // `missionsDone` stays the AI-plan count (installed builds); `gymMissionsDone` is additive and `score` is authoritative.
     rows: rows.map((r) => ({
       rank: r.rank,
       name: r.name,
       missionsDone: r.missionsDone,
       checkinDays: r.checkinDays,
+      gymMissionsDone: r.gymMissionsDone,
       score: r.score,
       isMe: r.fighterId === viewerFighterId,
     })),
     me: me
-      ? { hidden: !me.visible, rank: myRow?.rank ?? null, missionsDone: me.missionsDone, checkinDays: me.checkinDays, score: me.missionsDone + me.checkinDays }
+      ? {
+          hidden: !me.visible,
+          rank: myRow?.rank ?? null,
+          missionsDone: me.missionsDone,
+          checkinDays: me.checkinDays,
+          gymMissionsDone: me.gymMissionsDone ?? 0,
+          score: scoreOf(me),
+        }
       : null,
     hiddenCount: activity.filter((a) => !a.visible).length,
   };

@@ -5,11 +5,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
 import { Button, Screen } from "@/components/entry";
-import { Segmented } from "@/components/junior/ui";
 import { fonts, palette, radius, SCREEN_PAD } from "@/constants/entryTheme";
 import { useGym, useGymChat, useMyGym } from "@/hooks/useGym";
 import { gymTabs, type GymTab } from "@/lib/gym";
-import { GCard, GText, g } from "@/components/gym/parts";
+import { GCard, GText, HubTabs, g } from "@/components/gym/parts";
 import { JoinByCode } from "@/components/gym/JoinByCode";
 import { CreateGymCard } from "@/components/gym/CreateGymCard";
 import { GymHeader } from "@/components/gym/GymHeader";
@@ -17,6 +16,8 @@ import { GymOverview } from "@/components/gym/GymOverview";
 import { GymChat } from "@/components/gym/GymChat";
 import { GymLeaderboard } from "@/components/gym/GymLeaderboard";
 import { GymMembers } from "@/components/gym/GymMembers";
+import { GymMissionsOwner } from "@/components/gym/GymMissionsOwner";
+import { useOwnerGymMissions } from "@/hooks/useGymMissions";
 
 /**
  * The gym hub. "In a gym?" comes ONLY from useMyGym() (server data): loading -> spinner, error -> retry,
@@ -106,16 +107,24 @@ function OptionRow({ icon, title, body, onPress }: { icon: React.ComponentProps<
   );
 }
 
+const GYM_TABS: GymTab[] = ["overview", "chat", "board", "missions", "members"];
+const isGymTab = (v: unknown): v is GymTab => typeof v === "string" && (GYM_TABS as string[]).includes(v);
+
 function Hub({ name, role, bottom }: { name: string; role: "owner" | "member"; bottom: number }) {
   const q = useGym();
   const qc = useQueryClient();
   const gym = q.data?.gym ?? null;
-  const tabs = gymTabs(!!gym?.canManage);
-  const [tab, setTab] = useState<GymTab>("overview");
-  // Lost manage rights (or the gym data changed): fall back to a tab that exists.
+  // Probe the owner missions list: an older server without gym missions answers 404 -> no Missions tab.
+  const ownerMissions = useOwnerGymMissions(gym?.id, !!gym?.canManage);
+  const tabs = gymTabs(!!gym?.canManage, ownerMissions.data !== null);
+  // `/gym?tab=missions` (etc.) opens a tab directly; unknown values fall back to Overview below.
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<GymTab>(() => (isGymTab(params.tab) ? params.tab : "overview"));
+  // Lost manage rights (or the gym data changed): fall back to a tab that exists. Wait for the gym details first,
+  // so a deep link to an owner tab isn't dropped while they load.
   useEffect(() => {
-    if (!tabs.some((t) => t.key === tab)) setTab("overview");
-  }, [tabs, tab]);
+    if (gym && !tabs.some((t) => t.key === tab)) setTab("overview");
+  }, [gym, tabs, tab]);
   // Poll chat only while it is on screen (Chat tab or the Overview preview).
   const chat = useGymChat(tab === "chat" || tab === "overview");
   const [refreshing, setRefreshing] = useState(false);
@@ -125,7 +134,7 @@ function Hub({ name, role, bottom }: { name: string; role: "owner" | "member"; b
   };
 
   const header = <GymHeader gym={gym} name={name} role={role} compact={tab === "chat"} />;
-  const tabBar = <Segmented value={tab} onChange={setTab} options={tabs} />;
+  const tabBar = <HubTabs value={tab} onChange={setTab} options={tabs} />;
   const detailsMissing = !gym ? (
     q.isError ? (
       <GCard>
@@ -161,6 +170,8 @@ function Hub({ name, role, bottom }: { name: string; role: "owner" | "member"; b
         </>
       ) : tab === "board" ? (
         <GymLeaderboard />
+      ) : tab === "missions" && gym ? (
+        <GymMissionsOwner gym={gym} />
       ) : gym ? (
         <GymMembers gym={gym} />
       ) : (

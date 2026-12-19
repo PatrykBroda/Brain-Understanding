@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/entry";
 import { Segmented } from "@/components/junior/ui";
 import { fonts, palette, radius } from "@/constants/entryTheme";
 import { gymErrorMessage, useGymActions, useLeaderboard } from "@/hooks/useGym";
-import { podiumTone, scoreBreakdown, type LeaderboardRow } from "@/lib/gym";
-import { GCard, GText, g } from "./parts";
+import { boardHasGymMissions, leaderboardExplainer, podiumTone, scoreBreakdown, type LeaderboardRow } from "@/lib/gym";
+import { DotLine, GCard, GText, GoldSwitch, g } from "./parts";
 
 const BADGE = {
   gold: { bg: "rgba(185,164,119,0.20)", fg: palette.gold, border: palette.goldHair },
@@ -31,7 +31,7 @@ function Row({ r, first }: { r: LeaderboardRow; first: boolean }) {
         <GText style={[g.body, r.isMe ? { fontFamily: fonts.semi } : {}]} numberOfLines={1}>
           {r.isMe ? `${r.name} (you)` : r.name}
         </GText>
-        <GText style={g.meta}>{scoreBreakdown(r)}</GText>
+        <DotLine style={g.meta} text={scoreBreakdown(r)} />
       </View>
       <Text style={[s.score, podiumTone(r.rank) === "gold" && { color: palette.gold }]}>{r.score}</Text>
     </View>
@@ -56,7 +56,7 @@ export function GymLeaderboard() {
           { key: "30", label: "30 days" },
         ]}
       />
-      <GText style={g.dim}>1 point per mission you tick off and per day you check in, over the last {windowDays} days.</GText>
+      <GText style={g.dim}>{leaderboardExplainer(windowDays, boardHasGymMissions(board.data))}</GText>
       {board.isPending ? (
         <ActivityIndicator color={palette.gold} style={{ marginVertical: 24 }} />
       ) : board.isError ? (
@@ -87,14 +87,10 @@ export function GymLeaderboard() {
           <GText style={g.body}>Show me on the leaderboard</GText>
           <GText style={g.meta}>Only your name and counts are shown.</GText>
         </View>
-        <Switch
+        <GoldSwitch
           value={visible}
           disabled={setVisible.isPending}
           onValueChange={(v) => setVisible.mutate(v, { onSuccess: () => void board.refetch() })}
-          trackColor={{ false: palette.overlay, true: palette.goldHair }}
-          thumbColor={visible ? palette.gold : palette.textLow}
-          ios_backgroundColor={palette.overlay}
-          {...({ activeThumbColor: palette.gold } as object)}
           accessibilityLabel="Show me on the leaderboard"
         />
       </GCard>
